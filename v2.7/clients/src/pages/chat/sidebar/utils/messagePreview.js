@@ -13,8 +13,8 @@ export function getMessagePreview(msg) {
     if (cat === "image") return "📷 Photo";
     if (cat === "video") return "🎥 Video";
     if (cat === "audio") return "🎵 Audio";
-
-    return `📎 ${msg.file.name || "File"}`;
+    console.log("babe", truncateText(msg.file.name || "File", 20));
+    return `📎 ${truncateText(msg.file.name || "File", 20)}`;
   }
 
   return truncateText(msg.text || "File / Deleted message", 20);

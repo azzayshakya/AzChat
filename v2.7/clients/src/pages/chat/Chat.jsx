@@ -7,10 +7,10 @@ import { features } from "../../utils/features.js";
 import { useNotification } from "../../hooks/useNotification.js";
 import NoMessage from "../../components/NoMessage.jsx";
 import MessageInput from "./MessageInput/MessageInput.jsx";
-import ChatSection from "./ChatSection/index.jsx";
+import ChatSection from "./ChatSection/ChatSection.jsx";
 import { SideBar } from "./Sidebar/SideBar.jsx";
 
-export default function Chat() {
+export function Chat() {
   const { user } = useAuth();
 
   const [contacts, setContacts] = useState([]);

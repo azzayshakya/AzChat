@@ -276,7 +276,7 @@ const FileBubble = ({ url, name, size, text, isMine }) => {
             style={{
               fontSize: 22,
               opacity: 0.85,
-              color: "#4790fd",
+              color: isMine ? "black" : "#4790fd",
             }}
           >
             {fileIcon(name)}
@@ -297,10 +297,10 @@ const FileBubble = ({ url, name, size, text, isMine }) => {
             {size && (
               <div
                 style={{
-                  fontSize: 11,
+                  fontSize: 13,
                   opacity: 0.7,
                   marginTop: 1,
-                  color: "#4790fd",
+                  color: isMine ? "black" : "#4790fd",
                 }}
               >
                 {formatSize(size)}
@@ -312,7 +312,7 @@ const FileBubble = ({ url, name, size, text, isMine }) => {
               opacity: 0.8,
               fontSize: 15,
               // fontWeight: "800",
-              color: "#4790fd",
+              color: isMine ? "black" : "#4790fd",
             }}
           />
         </div>

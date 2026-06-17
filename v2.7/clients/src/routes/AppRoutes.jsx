@@ -3,13 +3,13 @@ import { Routes, Route, Navigate } from "react-router-dom";
 
 import Home from "../pages/Home.jsx";
 import About from "../pages/about/index.jsx";
-import Chat from "../pages/Chat/Chat.jsx";
 import PublicLayout from "../layouts/PublicLayout.jsx";
 import PrivateLayout from "../layouts/PrivateLayout.jsx";
 import Login from "../pages/login/Login.jsx";
 import Register from "../pages/Register/Register.jsx";
 import Attendence from "../pages/Attendence/Attendence.jsx";
 import Features from "../pages/Features/Features.jsx";
+import { Chat } from "../pages/chat/Chat.jsx";
 
 export default function AppRoutes() {
   return (

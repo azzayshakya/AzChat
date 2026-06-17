@@ -1,7 +1,12 @@
-const fs = require('fs');
-const path = require('path');
+const fs = require("fs");
+const path = require("path");
 
-const DB_PATH = path.join(__dirname, '..', process.env.DB_FILE || 'db.json');
+const DB_PATH = path.join(
+  __dirname,
+  "..",
+  "..",
+  process.env.DB_FILE || "db.json",
+);
 
 const DEFAULT_DATA = {
   users: [],
@@ -18,7 +23,7 @@ function readDB() {
     return { ...DEFAULT_DATA };
   }
   try {
-    const content = fs.readFileSync(DB_PATH, 'utf8').trim();
+    const content = fs.readFileSync(DB_PATH, "utf8").trim();
     const db = content ? JSON.parse(content) : {};
 
     // Backward compat — ensure every collection exists
@@ -31,7 +36,7 @@ function readDB() {
       statuses: db.statuses || [],
     };
   } catch (err) {
-    console.error('DB read error, resetting:', err.message);
+    console.error("DB read error, resetting:", err.message);
     return { ...DEFAULT_DATA };
   }
 }

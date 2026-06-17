@@ -33,7 +33,10 @@ app.use(express.urlencoded({ extended: true }));
 
 // ─── Serve uploaded files as static assets ────────────────────────────────────
 // Any WLAN device can access:  http://<your-ip>:3000/uploads/images/filename.webp
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+app.use(
+  "/uploads",
+  express.static(path.join(__dirname, "..", "db", "uploads")),
+);
 
 // ─── API Routes ───────────────────────────────────────────────────────────────
 app.use("/api", authRoutes);

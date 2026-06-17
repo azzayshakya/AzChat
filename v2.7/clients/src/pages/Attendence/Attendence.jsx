@@ -164,7 +164,7 @@ const s = {
     height: "100vh",
     padding: "32px 24px 0",
     overflow: "hidden",
-    maxWidth: 1320,
+    // maxWidth: 1320,
     margin: "0 auto",
     display: "flex",
     flexDirection: "column",

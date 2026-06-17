@@ -179,7 +179,7 @@ const FEATURES = [
 /* ─── Styles ────────────────────────────────────────────────────────────── */
 const S = {
   page: {
-    // minHeight: "100vh",
+    minHeight: "100vh",
     background: "var(--page-gradient)",
     // color: "var(--text-white)",
     // fontFamily:

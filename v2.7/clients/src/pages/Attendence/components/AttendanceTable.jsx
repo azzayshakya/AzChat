@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import { toHHMM, toHuman, toHumanAbs } from "../utils/attendanceCalculator.js";
+import { Tooltip } from "antd";
+import { InfoCircleOutlined } from "@ant-design/icons";
 
 export default function AttendanceTable({ dayResults }) {
   const [expanded, setExpanded] = useState(null);
@@ -259,9 +261,32 @@ const COLS = [
   { key: "date", label: "Date", style: { minWidth: 110 } },
   { key: "in", label: "In", style: {} },
   { key: "out", label: "Out", style: {} },
-  { key: "ooo", label: "OOO (Mid-day)", style: { minWidth: 110 } },
+  {
+    key: "ooo",
+    label: (
+      <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        OOO (Mid-day)
+        <Tooltip title="OOO means 'Out of Office' during the workday.">
+          <InfoCircleOutlined style={{ cursor: "pointer" }} />
+        </Tooltip>
+      </span>
+    ),
+    style: { minWidth: 110 },
+  },
   { key: "gross", label: "Gross", style: {} },
-  { key: "ded", label: "OOO Deducted", style: {} },
+  // { key: "ded", label: "OOO Deducted", style: {} },
+  {
+    key: "ded",
+    label: (
+      <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        OOO Deducted
+        <Tooltip title="OOO means 'Out of Office' during the workday.">
+          <InfoCircleOutlined style={{ cursor: "pointer" }} />
+        </Tooltip>
+      </span>
+    ),
+    style: { minWidth: 110 },
+  },
   { key: "eff", label: "Effective", style: {} },
   { key: "diff", label: "+/− vs Target", style: { minWidth: 110 } },
   { key: "status", label: "Status", style: { minWidth: 110 } },

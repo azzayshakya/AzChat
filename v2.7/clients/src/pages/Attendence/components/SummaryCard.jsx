@@ -37,7 +37,7 @@ export default function SummaryCard({ summary, empCode, dateRange }) {
       color: RULES.STATUS_COLOR.MISSING_PUNCH,
     },
   ];
-
+  const diffBeforeOOO = summary.totalDiff + summary.totalOOO;
   return (
     <div style={s.wrap}>
       {/* ── Top header row ─────────────────────────────────────────────── */}
@@ -73,30 +73,41 @@ export default function SummaryCard({ summary, empCode, dateRange }) {
           color="#ff4d4f"
           bg="rgba(255,77,79,0.08)"
           border="rgba(255,77,79,0.2)"
-        />
+        />{" "}
         <BalanceTile
-          label="Net Balance"
-          val={`${netPrefix}${toHHMM(Math.abs(summary.totalDiff))}${summary.totalDiff < 0 ? " (deficit)" : ""}`}
-          sub={
-            summary.totalDiff >= 0
-              ? "You are ahead ✓"
-              : "⚠ Must clear by quarter end"
-          }
-          color={netColor}
-          bg={
-            summary.totalDiff >= 0
-              ? "rgba(4,255,88,0.05)"
-              : "rgba(255,77,79,0.05)"
-          }
-          border={
-            summary.totalDiff >= 0
-              ? "rgba(4,255,88,0.25)"
-              : "rgba(255,77,79,0.25)"
-          }
-          big
+          label="Total Out Of Office Deducted"
+          val={toHHMM(summary.totalOOO)}
+          sub="Out Of Office hours"
+          color="#faad14"
+          bg="rgba(255,77,79,0.08)"
+          border="rgba(255,77,79,0.2)"
         />
       </div>
-
+      <BalanceTile
+        label="Net Balance"
+        val={`${netPrefix}${toHHMM(Math.abs(summary.totalDiff))}${summary.totalDiff < 0 ? " (deficit)" : ""}`}
+        sub={
+          summary.totalDiff >= 0
+            ? "You are ahead ✓"
+            : "⚠ Must clear by quarter end"
+        }
+        extra={
+          summary.totalOOO > 0
+            ? `Before Out of office hours deduction : ${diffBeforeOOO >= 0 ? "+" : ""}${toHHMM(Math.abs(diffBeforeOOO))}  ·  Out of office hours deducted: −${toHHMM(summary.totalOOO)}`
+            : null
+        }
+        color={netColor}
+        bg={
+          summary.totalDiff >= 0
+            ? "rgba(4,255,88,0.05)"
+            : "rgba(255,77,79,0.05)"
+        }
+        border={
+          summary.totalDiff >= 0
+            ? "rgba(4,255,88,0.25)"
+            : "rgba(255,77,79,0.25)"
+        }
+      />
       {/* ── Day count tiles ──────────────────────────────────────────────── */}
       <div style={s.tiles}>
         {tiles.map((t) => (
@@ -107,27 +118,13 @@ export default function SummaryCard({ summary, empCode, dateRange }) {
           </div>
         ))}
       </div>
-
-      {/* ── Hours row ───────────────────────────────────────────────────── */}
-      <div style={s.hours}>
-        <HBadge
-          label="Total Effective Hours"
-          val={toHHMM(summary.totalEffective)}
-          color="#667eea"
-        />
-        <HBadge
-          label="Total OOO Deducted"
-          val={toHHMM(summary.totalOOO)}
-          color="#faad14"
-        />
-      </div>
     </div>
   );
 }
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
-function BalanceTile({ label, val, sub, color, bg, border, big }) {
+function BalanceTile({ label, val, sub, extra, color, bg, border, big }) {
   return (
     <div
       style={{
@@ -149,6 +146,18 @@ function BalanceTile({ label, val, sub, color, bg, border, big }) {
       >
         {sub}
       </span>
+      {extra && (
+        <span
+          style={{
+            fontSize: 15,
+            color: "#faad14",
+            marginTop: 4,
+            opacity: 0.85,
+          }}
+        >
+          {extra}
+        </span>
+      )}
     </div>
   );
 }

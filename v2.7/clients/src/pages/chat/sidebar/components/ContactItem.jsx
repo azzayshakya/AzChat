@@ -73,9 +73,9 @@ export default function ContactItem({
             }}
           >
             {contact.role === "admin"
-              ? `${contact.username} (admin)`
+              ? `${contact.username}`
               : contact.role === "developer"
-                ? `${contact.username} (developer)`
+                ? `${contact.username}`
                 : `${contact.username} `}
           </span>
 

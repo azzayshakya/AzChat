@@ -40,9 +40,9 @@ export default function ChatHeader({ contact, isOnline }) {
           }
         >
           {contact.role === "admin"
-            ? `${contact.username} (admin)`
+            ? `${contact.username}`
             : contact.role === "developer"
-              ? `${contact.username} (developer)`
+              ? `${contact.username}`
               : `${contact.username} `}
         </div>
         <div

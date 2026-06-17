@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState } from "react";
 import { api } from "./api";
+import { clearAuth, getToken, getUser } from "./utils/auth-storage";
 
 const AuthCtx = createContext(null);
 
@@ -7,9 +8,8 @@ export function AuthProvider({ children }) {
   const [auth, setAuth] = useState(() => {
     try {
       return {
-        user: JSON.parse(localStorage.getItem("chat_user")),
-
-        token: JSON.parse(localStorage.getItem("chat_token")),
+        user: getUser(),
+        token: getToken(),
       };
     } catch {
       return {
@@ -38,9 +38,7 @@ export function AuthProvider({ children }) {
       token: null,
     });
 
-    localStorage.removeItem("chat_user");
-
-    localStorage.removeItem("chat_token");
+    clearAuth();
   };
 
   const checkAdmin = async () => {
@@ -49,6 +47,7 @@ export function AuthProvider({ children }) {
 
       return data.isAdmin === true;
     } catch (err) {
+      console.error("checkAdmin failed:", err);
       return false;
     }
   };

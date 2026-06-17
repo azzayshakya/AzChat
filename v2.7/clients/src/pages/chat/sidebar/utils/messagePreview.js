@@ -13,7 +13,6 @@ export function getMessagePreview(msg) {
     if (cat === "image") return "📷 Photo";
     if (cat === "video") return "🎥 Video";
     if (cat === "audio") return "🎵 Audio";
-    console.log("babe", truncateText(msg.file.name || "File", 20));
     return `📎 ${truncateText(msg.file.name || "File", 20)}`;
   }
 

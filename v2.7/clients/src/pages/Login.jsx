@@ -22,7 +22,7 @@ export default function Login() {
       message.success(`Welcome, ${data.data.user.username}!`);
       nav("/chat");
     } catch (e) {
-      message.error(e.response?.data?.error || "Login failed yo");
+      message.error(e.response?.data?.error || "Login failed");
     } finally {
       setLoading(false);
     }

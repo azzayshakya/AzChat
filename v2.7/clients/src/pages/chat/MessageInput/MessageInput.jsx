@@ -22,26 +22,32 @@ function QuickBar({
 }) {
   return (
     <div style={styles.quickRow}>
-      <FormattingToolbar activeFormats={activeFormats} onFormat={onFormat} />
-
-      {QUICK_EMOJIS.map((emoji) => (
-        <button
-          key={emoji}
-          onClick={() => onInsertEmoji(emoji)}
-          style={styles.quickEmoji}
-          title={emoji}
-        >
-          {emoji}
-        </button>
-      ))}
-
-      <button
-        onClick={onToggleEmoji}
-        style={styles.emojiToggleBtn}
-        title="All emojis"
+      <div>
+        <FormattingToolbar
+          activeFormats={activeFormats}
+          onFormat={onFormat}
+          onToggleEmoji={onToggleEmoji}
+          showEmojiPicker={showEmojiPicker}
+        />
+      </div>
+      <div
+        style={{
+          background: "var(--dark-bg)",
+          borderRadius: "10px",
+          padding: "7px",
+        }}
       >
-        {showEmojiPicker ? "▼" : "▲"}
-      </button>
+        {QUICK_EMOJIS.map((emoji) => (
+          <button
+            key={emoji}
+            onClick={() => onInsertEmoji(emoji)}
+            style={styles.quickEmoji}
+            title={emoji}
+          >
+            {emoji}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -184,6 +190,7 @@ const styles = {
   quickRow: {
     display: "flex",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: 2,
     padding: "5px 12px 0",
     overflowX: "auto",
@@ -200,6 +207,7 @@ const styles = {
     padding: "3px 4px",
     transition: "background 0.1s, transform 0.1s",
     flexShrink: 0,
+    background: "var(--dark-bg)",
   },
 
   emojiToggleBtn: {

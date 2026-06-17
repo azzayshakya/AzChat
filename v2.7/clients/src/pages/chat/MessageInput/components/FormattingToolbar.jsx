@@ -7,31 +7,34 @@ import {
   CheckSquareOutlined,
   ItalicOutlined,
 } from "@ant-design/icons";
-
 const FORMATS = [
   {
     key: "bold",
     icon: <BoldOutlined />,
-    wrap: ["**", "**"],
+    wrap: ["", ""],
     tip: "Bold (Ctrl+B)",
   },
   {
     key: "italic",
     icon: <ItalicOutlined />,
-    wrap: ["_", "_"],
+    wrap: ["", ""],
     tip: "Italic (Ctrl+I)",
   },
   {
     key: "code",
     icon: <CodeOutlined />,
-    wrap: ["`", "`"],
+    wrap: ["", ""],
     tip: "Code (Ctrl+E)",
   },
   { key: "bullet", icon: <OrderedListOutlined />, prefix: "• ", tip: "Bullet" },
   { key: "task", icon: <CheckSquareOutlined />, prefix: "[ ] ", tip: "Task" },
 ];
-
-export default function FormattingToolbar({ activeFormats, onFormat }) {
+export default function FormattingToolbar({
+  activeFormats,
+  onFormat,
+  onToggleEmoji,
+  showEmojiPicker,
+}) {
   return (
     <div
       style={{
@@ -71,6 +74,19 @@ export default function FormattingToolbar({ activeFormats, onFormat }) {
           {f.icon}
         </button>
       ))}
+      <button
+        onClick={onToggleEmoji}
+        // style={styles.emojiToggleBtn}
+        style={{
+          background: "none",
+          fontSize: "1.2rem",
+          border: "none",
+          cursor: "pointer",
+        }}
+        title="All emojis"
+      >
+        {showEmojiPicker ? "😂" : "😊"}
+      </button>
     </div>
   );
 }

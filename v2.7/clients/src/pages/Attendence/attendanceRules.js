@@ -61,8 +61,8 @@ export const RULES = {
   // ── Rule 8 : Lunch relaxation — no deduction if absence is within window ──
   //   e.g. out 12:50 → in 13:40 : free = 13:00–13:30 (30 min)
   //   deducted = (13:00−12:50)=10 + (13:40−13:30)=10 = 20 min
-  LUNCH_RELAX_START: "13:00",
-  LUNCH_RELAX_END: "13:30",
+  LUNCH_RELAX_START: "",
+  LUNCH_RELAX_END: "",
 
   // ── Week-off days (0=Sunday, 6=Saturday) ─────────────────────────────────
   WEEK_OFF_DAYS: [],

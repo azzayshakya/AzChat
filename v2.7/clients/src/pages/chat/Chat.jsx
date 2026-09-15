@@ -8,7 +8,7 @@ import { useNotification } from "../../hooks/useNotification.js";
 import NoMessage from "../../components/NoMessage.jsx";
 import MessageInput from "./MessageInput/MessageInput.jsx";
 import ChatSection from "./ChatSection/ChatSection.jsx";
-import { SideBar } from "./Sidebar/SideBar.jsx";
+import { SideBar } from "./sidebar/SideBar.jsx";
 
 export function Chat() {
   const { user } = useAuth();

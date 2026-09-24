@@ -34,3 +34,4 @@ Thumbs.db
 .yarn-cache/
 
 nginx-1.30.0/
+db/

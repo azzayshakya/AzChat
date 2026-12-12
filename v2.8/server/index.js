@@ -25,9 +25,26 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: process.env.CORS_ORIGIN || "*" },
 });
+const corsOptions = {
+  origin: true, // Echoes the request origin, allowing any IP/domain (even across LAN)
+  credentials: true, // Needed if your frontend sends Authorization tokens/cookies
+  methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+    "X-Requested-With",
+    "Accept",
+    "Origin",
+  ],
+};
 
+// 1. Enable CORS with options
+app.use(cors(corsOptions));
+
+// 2. Handle HTTP OPTIONS preflight explicitly across all routes
+app.options("*", cors(corsOptions));
 // ─── Middleware ───────────────────────────────────────────────────────────────
-app.use(cors());
+// app.use(cors());
 // Increased body limit to allow large base64/payload handling if needed
 app.use(express.json({ limit: `${MAX_FILE_SIZE_MB}mb` }));
 app.use(express.urlencoded({ extended: true, limit: `${MAX_FILE_SIZE_MB}mb` }));

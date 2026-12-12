@@ -14,6 +14,7 @@ const messageRoutes = require("./routes/messageRoutes");
 const groupRoutes = require("./routes/groupRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const statusRoutes = require("./routes/statusRoutes");
+const aiRoutes = require("./routes/aiRoutes");
 require("./utils/dbCleanup.js");
 
 const { socketHandler, getOnlineUsers } = require("./socket/socketHandler");
@@ -61,6 +62,7 @@ app.use("/api", userRoutes);
 app.use("/api", messageRoutes);
 app.use("/api", groupRoutes);
 app.use("/api", statusRoutes);
+app.use("/api", aiRoutes);
 app.use("/api/admin", adminRoutes(getOnlineUsers));
 
 app.get("/", (req, res) => {

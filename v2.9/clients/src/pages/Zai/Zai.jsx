@@ -1,81 +1,134 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { message as antMsg } from "antd";
 import { useAuth } from "../../AuthContext.jsx";
+import { api } from "../../api.js";
+import { getToken } from "../../utils/auth-storage.js";
 import { AISideBar } from "./sidebar/AISideBar.jsx";
 import AIChatSection from "./ChatSection/AIChatSection.jsx";
 
-const OLLAMA_BASE_URL =
-  import.meta.env.VITE_OLLAMA_URL || "http://localhost:11434";
-
-const AVAILABLE_MODELS = [
-  { label: "Qwen3-Coder 30B (Local)", value: "qwen3-coder:30b" },
-  { label: "Qwen3.8 27B (Local)", value: "qwen3.8:27b" },
-  { label: "Qwen2.5-Coder 7B (Fast)", value: "qwen2.5-coder:7b" },
-  { label: "Gemma 4 12B", value: "gemma4:12b" },
-];
-
-const SYSTEM_PROMPTS = {
-  assistant:
-    "You are AZ AI, a helpful, concise, and intelligent AI assistant integrated into AZChat.",
-  coder:
-    "You are AZ Coding Partner, an expert full-stack software engineer. Provide clean, production-ready code with clear explanations and edge-case handling.",
-};
+const API_BASE = import.meta.env.VITE_API_URL || "";
 
 export function Zai() {
   const { user } = useAuth();
 
-  const [sessions, setSessions] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("az_ai_sessions") || "[]");
-    } catch {
-      return [];
-    }
-  });
+  const [sessions, setSessions] = useState([]);
   const [activeSessionId, setActiveSessionId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [loadingMsgs, setLoadingMsgs] = useState(false);
+
   const [mode, setMode] = useState("assistant"); // "assistant" | "coder"
-  const [selectedModel, setSelectedModel] = useState(AVAILABLE_MODELS[0].value);
+  const [models, setModels] = useState([]);
+  const [selectedModel, setSelectedModel] = useState("");
+  const [modelAvailable, setModelAvailable] = useState(true);
+  const [modelError, setModelError] = useState("");
   const [ollamaOnline, setOllamaOnline] = useState(false);
 
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const abortControllerRef = useRef(null);
 
-  const activeSession = sessions.find((s) => s.id === activeSessionId) || null;
-  const messages = activeSession?.messages || [];
+  // 1. Fetch curated models & availability from Express backend
+  const fetchModels = useCallback(async () => {
+    try {
+      const { data } = await api.get("/ai/models");
+      const fetchedModels = data.data || [];
+      setOllamaOnline(Boolean(data.ollamaOnline));
+      setModels(fetchedModels);
 
-  // Save sessions to localStorage
-  useEffect(() => {
-    localStorage.setItem("az_ai_sessions", JSON.stringify(sessions));
-  }, [sessions]);
-
-  // Check Ollama connection status
-  useEffect(() => {
-    const checkOllama = async () => {
-      try {
-        const res = await fetch(`${OLLAMA_BASE_URL}/api/tags`);
-        setOllamaOnline(res.ok);
-      } catch {
-        setOllamaOnline(false);
-      }
-    };
-    checkOllama();
-    const interval = setInterval(checkOllama, 15000);
-    return () => clearInterval(interval);
+      // Auto-select first available model on initial load
+      setSelectedModel((prev) => {
+        if (prev) return prev;
+        const firstAvailable = fetchedModels.find((m) => m.available);
+        const defaultId = firstAvailable?.id || fetchedModels[0]?.id || "";
+        const isDefaultAvail = Boolean(firstAvailable);
+        setModelAvailable(isDefaultAvail);
+        setModelError(
+          isDefaultAvail
+            ? ""
+            : "Model is not available for response. Please use another model."
+        );
+        return defaultId;
+      });
+    } catch {
+      setOllamaOnline(false);
+    }
   }, []);
+
+  // 2. Fetch current user's saved AI sessions from Express backend
+  const fetchSessions = useCallback(async () => {
+    try {
+      const { data } = await api.get("/ai/sessions");
+      setSessions(data.data || []);
+    } catch {
+      antMsg.error("Failed to load AI history");
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchModels();
+    fetchSessions();
+  }, [fetchModels, fetchSessions]);
+
+  // 3. Validate model immediately when user switches dropdown option
+  const handleModelChange = async (newModelId) => {
+    setSelectedModel(newModelId);
+    try {
+      const { data } = await api.post("/ai/models/check", {
+        model: newModelId,
+      });
+      if (data.available) {
+        setModelAvailable(true);
+        setModelError("");
+      }
+    } catch (err) {
+      const errMsg =
+        err?.response?.data?.error ||
+        "Model is not available for response. Please use another model.";
+      setModelAvailable(false);
+      setModelError(errMsg);
+      antMsg.warning(errMsg);
+    }
+  };
+
+  // 4. Open an existing session and load its messages from backend
+  const handleSelectSession = async (session) => {
+    if (sending) handleStopGeneration();
+    setActiveSessionId(session.id);
+    setMode(session.mode || "assistant");
+    setLoadingMsgs(true);
+    setMessages([]);
+
+    try {
+      const { data } = await api.get(`/ai/sessions/${session.id}/messages`);
+      setMessages(data.data || []);
+    } catch {
+      antMsg.error("Failed to load conversation messages");
+    } finally {
+      setLoadingMsgs(false);
+    }
+  };
 
   const handleNewChat = (targetMode = mode) => {
     if (sending) handleStopGeneration();
     setMode(targetMode);
     setActiveSessionId(null);
+    setMessages([]);
     setText("");
   };
 
-  const handleDeleteSession = (sessionId) => {
-    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
-    if (activeSessionId === sessionId) {
-      setActiveSessionId(null);
+  // 5. Delete session from backend
+  const handleDeleteSession = async (sessionId) => {
+    try {
+      await api.delete(`/ai/sessions/${sessionId}`);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      if (activeSessionId === sessionId) {
+        setActiveSessionId(null);
+        setMessages([]);
+      }
+      antMsg.success("AI chat deleted");
+    } catch {
+      antMsg.error("Failed to delete AI chat");
     }
-    antMsg.success("AI chat deleted");
   };
 
   const handleStopGeneration = () => {
@@ -86,144 +139,130 @@ export function Zai() {
     }
   };
 
+  // 6. Send prompt to Express /api/ai/chat & stream NDJSON response
   const handleSend = async (overridePrompt) => {
     const promptText = (overridePrompt ?? text).trim();
     if (!promptText || sending) return;
 
-    if (!ollamaOnline) {
-      antMsg.error("Ollama is offline. Start Ollama on Ubuntu first.");
+    if (!ollamaOnline || !modelAvailable) {
+      antMsg.error(
+        modelError ||
+          "Model is not available for response. Please use another model."
+      );
       return;
     }
 
     setText("");
     setSending(true);
 
-    const userMsg = {
-      id: `msg_${Date.now()}`,
+    const tempUserMsg = {
+      id: `temp_user_${Date.now()}`,
       role: "user",
       content: promptText,
       createdAt: new Date().toISOString(),
     };
 
-    const aiMsgId = `msg_${Date.now() + 1}`;
+    const tempAiMsgId = `temp_ai_${Date.now() + 1}`;
     const placeholderAiMsg = {
-      id: aiMsgId,
+      id: tempAiMsgId,
       role: "assistant",
       content: "",
       model: selectedModel,
       createdAt: new Date().toISOString(),
     };
 
-    let currentSessionId = activeSessionId;
-    let historyForApi = [];
-
-    if (!currentSessionId) {
-      currentSessionId = `session_${Date.now()}`;
-      const newSession = {
-        id: currentSessionId,
-        title: promptText.slice(0, 32) + (promptText.length > 32 ? "..." : ""),
-        mode,
-        model: selectedModel,
-        updatedAt: new Date().toISOString(),
-        messages: [userMsg, placeholderAiMsg],
-      };
-      setSessions((prev) => [newSession, ...prev]);
-      setActiveSessionId(currentSessionId);
-      historyForApi = [userMsg];
-    } else {
-      const existing = sessions.find((s) => s.id === currentSessionId);
-      historyForApi = [...(existing?.messages || []), userMsg];
-      setSessions((prev) =>
-        prev.map((s) =>
-          s.id === currentSessionId
-            ? {
-                ...s,
-                updatedAt: new Date().toISOString(),
-                messages: [...s.messages, userMsg, placeholderAiMsg],
-              }
-            : s
-        )
-      );
-    }
+    setMessages((prev) => [...prev, tempUserMsg, placeholderAiMsg]);
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     try {
-      const response = await fetch(`${OLLAMA_BASE_URL}/api/chat`, {
+      const token = getToken();
+      const response = await fetch(`${API_BASE}/api/ai/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         signal: controller.signal,
         body: JSON.stringify({
+          sessionId: activeSessionId,
+          prompt: promptText,
+          mode,
           model: selectedModel,
-          stream: true,
-          messages: [
-            { role: "system", content: SYSTEM_PROMPTS[mode] },
-            ...historyForApi.map((m) => ({
-              role: m.role,
-              content: m.content,
-            })),
-          ],
         }),
       });
 
-      if (!response.ok) throw new Error("Failed to connect to Ollama");
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(
+          errData.error ||
+            "Model is not available for response. Please use another model."
+        );
+      }
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
+      let buffer = "";
       let accumulatedText = "";
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
 
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split("\n").filter(Boolean);
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || ""; // Keep incomplete trailing JSON fragment
 
         for (const line of lines) {
+          if (!line.trim()) continue;
           try {
-            const parsed = JSON.parse(line);
-            if (parsed.message?.content) {
-              accumulatedText += parsed.message.content;
-              setSessions((prev) =>
-                prev.map((s) =>
-                  s.id === currentSessionId
-                    ? {
-                        ...s,
-                        messages: s.messages.map((m) =>
-                          m.id === aiMsgId
-                            ? { ...m, content: accumulatedText }
-                            : m
-                        ),
-                      }
-                    : s
+            const event = JSON.parse(line);
+
+            if (event.type === "meta" && event.session) {
+              setActiveSessionId(event.session.id);
+              setSessions((prev) => {
+                const exists = prev.some((s) => s.id === event.session.id);
+                if (exists) {
+                  return prev.map((s) =>
+                    s.id === event.session.id ? event.session : s
+                  );
+                }
+                return [event.session, ...prev];
+              });
+            } else if (event.type === "chunk" && event.content) {
+              accumulatedText += event.content;
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === tempAiMsgId ? { ...m, content: accumulatedText } : m
                 )
               );
+            } else if (event.type === "done" && event.message) {
+              setMessages((prev) =>
+                prev.map((m) => (m.id === tempAiMsgId ? event.message : m))
+              );
+              fetchSessions(); // Refresh sidebar order
+            } else if (event.type === "error") {
+              throw new Error(event.error);
             }
-          } catch {
-            // Ignore partial JSON chunks
+          } catch (parseErr) {
+            if (parseErr.message && !parseErr.message.includes("JSON")) {
+              throw parseErr;
+            }
           }
         }
       }
     } catch (err) {
       if (err.name !== "AbortError") {
-        antMsg.error("Ollama failed to respond. Check local service.");
-        setSessions((prev) =>
-          prev.map((s) =>
-            s.id === currentSessionId
+        antMsg.error(err.message || "Failed to generate AI response");
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === tempAiMsgId
               ? {
-                  ...s,
-                  messages: s.messages.map((m) =>
-                    m.id === aiMsgId
-                      ? {
-                          ...m,
-                          content:
-                            "⚠️ Error communicating with local Ollama model.",
-                        }
-                      : m
-                  ),
+                  ...m,
+                  content: `⚠️ ${err.message || "Error generating response."}`,
                 }
-              : s
+              : m
           )
         );
       }
@@ -232,6 +271,30 @@ export function Zai() {
       abortControllerRef.current = null;
     }
   };
+
+  // Format curated backend models for Ant Design <Select> with availability dots
+  const dropdownOptions = models.map((m) => ({
+    value: m.id,
+    label: (
+      <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <span
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: "50%",
+            background: m.available
+              ? "var(--online-status)"
+              : "var(--offline-status)",
+            display: "inline-block",
+          }}
+        />
+        <span>{m.label}</span>
+        {!m.available && (
+          <span style={{ fontSize: 11, color: "#ff4d4f" }}>(Unavailable)</span>
+        )}
+      </span>
+    ),
+  }));
 
   return (
     <div
@@ -249,11 +312,7 @@ export function Zai() {
         mode={mode}
         selectedModel={selectedModel}
         ollamaOnline={ollamaOnline}
-        onSelectSession={(session) => {
-          if (sending) handleStopGeneration();
-          setActiveSessionId(session.id);
-          setMode(session.mode || "assistant");
-        }}
+        onSelectSession={handleSelectSession}
         onNewChat={handleNewChat}
         onSelectMode={(newMode) => handleNewChat(newMode)}
         onDeleteSession={handleDeleteSession}
@@ -263,9 +322,12 @@ export function Zai() {
         user={user}
         mode={mode}
         messages={messages}
+        loadingMsgs={loadingMsgs}
         selectedModel={selectedModel}
-        availableModels={AVAILABLE_MODELS}
-        onModelChange={setSelectedModel}
+        availableModels={dropdownOptions}
+        onModelChange={handleModelChange}
+        modelAvailable={modelAvailable}
+        modelError={modelError}
         ollamaOnline={ollamaOnline}
         text={text}
         sending={sending}

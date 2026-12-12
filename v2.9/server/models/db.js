@@ -15,6 +15,8 @@ const DEFAULT_DATA = {
   groupMembers: [],
   userQueries: [],
   statuses: [],
+  aiSessions: [],
+  aiMessages: [],
 };
 
 function readDB() {
@@ -34,6 +36,8 @@ function readDB() {
       groupMembers: db.groupMembers || [],
       userQueries: db.userQueries || [],
       statuses: db.statuses || [],
+      aiSessions: db.aiSessions || [],
+      aiMessages: db.aiMessages || [],
     };
   } catch (err) {
     console.error("DB read error, resetting:", err.message);

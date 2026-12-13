@@ -1,17 +1,23 @@
 import React from "react";
-import {
-  formatMessageTime,
-  truncateText,
-} from "../../../../utils/TimeFormater";
+import { Dropdown } from "antd";
+import { EllipsisOutlined } from "@ant-design/icons";
+import { formatMessageTime } from "../../../../utils/TimeFormater";
 import { getMessagePreview } from "../utils/messagePreview";
 import { getProfileImage } from "../../../../utils/getProfileImage";
 import UserAvatar from "../../../../components/UserAvatar";
 import { USER_ROLES } from "../../../../utils/Enum";
 
+const getRoleClass = (role) => {
+  if (role === USER_ROLES.ADMIN) return "admin_text_color_main";
+  if (role === USER_ROLES.DEVELOPER) return "developer_text_color_main";
+  return "";
+};
+
 export default function ContactItem({
   contact,
   isSelected,
   isOnline,
+  menuItems = [],
   onClick,
 }) {
   const hasUnread = contact.unreadCount > 0;
@@ -26,13 +32,6 @@ export default function ContactItem({
         gap: 10,
         padding: "8px 10px",
       }}
-      // onMouseEnter={(e) => {
-      //   if (!isSelected)
-      //     e.currentTarget.style.background = "rgba(255,255,255,0.04)";
-      // }}
-      // onMouseLeave={(e) => {
-      //   if (!isSelected) e.currentTarget.style.background = "transparent";
-      // }}
     >
       <div style={{ position: "relative", flexShrink: 0 }}>
         <UserAvatar
@@ -45,23 +44,17 @@ export default function ContactItem({
       </div>
 
       <div style={{ flex: 1, minWidth: 0 }}>
-        {/* Row 1: name + time */}
+        {/* Row 1: name + 3 dots menu */}
         <div
           style={{
             display: "flex",
-            alignItems: "baseline",
+            alignItems: "center",
             justifyContent: "space-between",
             gap: 6,
           }}
         >
           <span
-            className={
-              contact.role === USER_ROLES.ADMIN
-                ? "admin_text_color_main"
-                : contact.role === USER_ROLES.DEVELOPER
-                  ? "developer_text_color_main"
-                  : ""
-            }
+            className={getRoleClass(contact.role)}
             style={{
               fontSize: 13,
               fontWeight: hasUnread ? 600 : 500,
@@ -69,31 +62,29 @@ export default function ContactItem({
               whiteSpace: "nowrap",
               overflow: "hidden",
               textOverflow: "ellipsis",
-              maxWidth: "65%",
+              flex: 1,
+              minWidth: 0,
             }}
           >
-            {contact.role === "admin"
-              ? `${contact.username}`
-              : contact.role === "developer"
-                ? `${contact.username}`
-                : `${contact.username} `}
+            {contact.username}
           </span>
 
-          {contact.lastMessage && (
-            <span
-              style={{
-                fontSize: 10.5,
-                color: hasUnread ? "var(--accent-light)" : "var(--text-dim)",
-                flexShrink: 0,
-                fontWeight: hasUnread ? 600 : 400,
-              }}
-            >
-              {formatMessageTime(contact.lastMessage.createdAt)}
-            </span>
+          {menuItems.length > 0 && (
+            <Dropdown menu={{ items: menuItems }} trigger={["click"]}>
+              <EllipsisOutlined
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  color: "#555",
+                  cursor: "pointer",
+                  fontSize: 16,
+                  flexShrink: 0,
+                }}
+              />
+            </Dropdown>
           )}
         </div>
 
-        {/* Row 2: preview + unread badge */}
+        {/* Row 2: preview + unread badge + time (bottom right) */}
         <div
           style={{
             display: "flex",
@@ -116,32 +107,52 @@ export default function ContactItem({
           >
             {preview ?? (
               <span style={{ fontStyle: "italic", opacity: 0.4 }}>
-                Click to contact the user .
+                Click to contact the user.
               </span>
             )}
           </span>
 
-          {hasUnread && (
-            <span
-              style={{
-                background: "var(--primary-color)",
-                color: "#fff",
-                borderRadius: 10,
-                minWidth: 18,
-                height: 18,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: 10,
-                fontWeight: 700,
-                padding: "0 5px",
-                flexShrink: 0,
-                lineHeight: 1,
-              }}
-            >
-              {contact.unreadCount > 99 ? "99+" : contact.unreadCount}
-            </span>
-          )}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              flexShrink: 0,
+            }}
+          >
+            {hasUnread && (
+              <span
+                style={{
+                  background: "var(--primary-color)",
+                  color: "#fff",
+                  borderRadius: 10,
+                  minWidth: 18,
+                  height: 18,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: 10,
+                  fontWeight: 700,
+                  padding: "0 5px",
+                  lineHeight: 1,
+                }}
+              >
+                {contact.unreadCount > 99 ? "99+" : contact.unreadCount}
+              </span>
+            )}
+
+            {contact.lastMessage && (
+              <span
+                style={{
+                  fontSize: 10.5,
+                  color: hasUnread ? "var(--accent-light)" : "var(--text-dim)",
+                  fontWeight: hasUnread ? 600 : 400,
+                }}
+              >
+                {formatMessageTime(contact.lastMessage.createdAt)}
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </div>

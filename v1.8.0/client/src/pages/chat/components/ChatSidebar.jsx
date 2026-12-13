@@ -89,7 +89,7 @@ export default function ChatSidebar({
           <div style={{ textAlign: 'center', paddingTop: 40 }}>
             <Spin />
           </div>
-        ) : displayList.length === 0 ? (
+      ) : displayList.length === 0 ? (
           <Empty
             description={
               <span style={{ color: '#555' }}>{searchQ ? 'No users found' : 'No chats yet'}</span>

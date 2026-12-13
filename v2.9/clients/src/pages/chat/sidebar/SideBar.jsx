@@ -116,7 +116,18 @@ export function SideBar({
       antMsg.error(err?.response?.data?.error || "Failed to delete group");
     }
   };
-
+  const getContactMenuItems = (contactId) =>
+    features.deleteContact && !searchQ
+      ? [
+          {
+            key: "delete",
+            label: "Clear chat",
+            icon: <DeleteOutlined />,
+            danger: true,
+            onClick: () => handleDeleteContact(contactId),
+          },
+        ]
+      : [];
   const tabStyle = (active) => ({
     flex: 1,
     padding: "8px 0",
@@ -299,19 +310,6 @@ export function SideBar({
           ) : (
             allItems.map((item) => {
               if (item.itemType === "direct") {
-                const menuItems =
-                  features.deleteContact && !searchQ
-                    ? [
-                        {
-                          key: "delete",
-                          label: "Clear chat",
-                          icon: <DeleteOutlined />,
-                          danger: true,
-                          onClick: () => handleDeleteContact(item.id),
-                        },
-                      ]
-                    : [];
-
                 const selectedContact =
                   selectedType === "direct" && selectedId === item.id;
 
@@ -332,121 +330,18 @@ export function SideBar({
                       borderRadius: 11,
                     }}
                   >
-                    <div style={{ flex: 1 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
                       <ContactItem
                         contact={item}
                         isSelected={selectedContact}
                         isOnline={isOnline(item.id)}
+                        menuItems={getContactMenuItems(item.id)}
                         onClick={() => onSelectContact(item)}
                       />
                     </div>
-                    {menuItems.length > 0 && (
-                      <Dropdown menu={{ items: menuItems }} trigger={["click"]}>
-                        <EllipsisOutlined
-                          onClick={(e) => e.stopPropagation()}
-                          style={{
-                            color: "#555",
-                            padding: "0 10px",
-                            cursor: "pointer",
-                            fontSize: 16,
-                          }}
-                        />
-                      </Dropdown>
-                    )}
                   </div>
                 );
               }
-
-              const isSelected =
-                selectedType === "group" && selectedId === item.id;
-
-              return (
-                <div
-                  key={`group-${item.id}`}
-                  onClick={() => onSelectGroup(item)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    margin: "10px 15px",
-                    borderRadius: 11,
-                    cursor: "pointer",
-                    background: isSelected
-                      ? "transparent"
-                      : "var(--theme-bg-light)",
-                    outline: isSelected
-                      ? "rgb(102 126 234 / 90%) solid 2px"
-                      : "none",
-                  }}
-                >
-                  <Avatar
-                    style={{
-                      background: "#764ba2",
-                      margin: "12px",
-                      flexShrink: 0,
-                    }}
-                    icon={<TeamOutlined />}
-                  />
-
-                  <div style={{ flex: 1 }}>
-                    <div
-                      style={{
-                        color: "#fff",
-                        fontWeight: 500,
-                        fontSize: 13,
-                      }}
-                    >
-                      {item.name}
-                    </div>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 6,
-                        marginTop: 2,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 11.5,
-                          color: "var(--text-dim)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          flex: 1,
-                        }}
-                      >
-                        {item.lastMessage?.text ||
-                          (item.lastMessage?.file
-                            ? "📎 File"
-                            : `${item.members?.length || 0} members`)}
-                      </span>
-
-                      {item.unreadCount > 0 && (
-                        <span
-                          style={{
-                            background: "var(--primary-color)",
-                            color: "#fff",
-                            borderRadius: 10,
-                            minWidth: 18,
-                            height: 18,
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontSize: 10,
-                            fontWeight: 700,
-                            padding: "0 5px",
-                            flexShrink: 0,
-                            marginRight: "1rem",
-                          }}
-                        >
-                          {item.unreadCount > 99 ? "99+" : item.unreadCount}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
             })
           )
         ) : tab === "chats" ? (
@@ -465,20 +360,9 @@ export function SideBar({
             />
           ) : (
             sortedContacts.map((contact) => {
-              const menuItems =
-                features.deleteContact && !searchQ
-                  ? [
-                      {
-                        key: "delete",
-                        label: "Clear chat",
-                        icon: <DeleteOutlined />,
-                        danger: true,
-                        onClick: (e) => handleDeleteContact(contact.id),
-                      },
-                    ]
-                  : [];
               const selectedContact =
                 selectedType === "direct" && selectedId === contact.id;
+
               return (
                 <div
                   key={contact.id}
@@ -497,27 +381,15 @@ export function SideBar({
                     transition: "background 0.12s",
                   }}
                 >
-                  <div style={{ flex: 1 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
                     <ContactItem
                       contact={contact}
                       isSelected={selectedContact}
                       isOnline={isOnline(contact.id)}
+                      menuItems={getContactMenuItems(contact.id)}
                       onClick={() => onSelectContact(contact)}
                     />
                   </div>
-                  {menuItems.length > 0 && (
-                    <Dropdown menu={{ items: menuItems }} trigger={["click"]}>
-                      <EllipsisOutlined
-                        onClick={(e) => e.stopPropagation()}
-                        style={{
-                          color: "#555",
-                          padding: "0 10px",
-                          cursor: "pointer",
-                          fontSize: 16,
-                        }}
-                      />
-                    </Dropdown>
-                  )}
                 </div>
               );
             })

@@ -79,7 +79,7 @@ export default function AIChatSection({
       <AIMessageInput
         value={text}
         onChange={onTextChange}
-        onSend={() => onSend()}
+        onSend={(files) => onSend(undefined, files)}
         onStop={onStop}
         sending={sending}
         disabled={!modelAvailable || !ollamaOnline}

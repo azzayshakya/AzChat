@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState, memo } from "react";
-import { Button, message as antMsg } from "antd";
-import { RobotOutlined, CopyOutlined, CheckOutlined } from "@ant-design/icons";
+import { Button, Image, message as antMsg } from "antd";
+import {
+  RobotOutlined,
+  CopyOutlined,
+  CheckOutlined,
+  FileTextOutlined,
+  FilePdfOutlined,
+} from "@ant-design/icons";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -9,6 +15,12 @@ import UserAvatar from "../../../../components/UserAvatar.jsx";
 import { getProfileImage } from "../../../../utils/getProfileImage.js";
 
 const COPIED_RESET_MS = 2000;
+
+const formatBytes = (bytes = 0) => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
 
 /* Keyframes can't live in inline styles, so one small tag covers them all */
 const AI_KEYFRAMES = `
@@ -534,7 +546,113 @@ function MessageItem({ msg, user, isStreamingLast }) {
           </div>
         </div>
 
-        {/* Body */}
+        {/* Body (Attachments + Text) */}
+        {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 8,
+              marginBottom: msg.content ? 10 : 0,
+            }}
+          >
+            {msg.attachments.map((att, idx) => {
+              const isImage =
+                att.type?.startsWith("image/") && (att.previewUrl || att.url);
+              const isPdf =
+                att.type === "application/pdf" || att.name?.endsWith(".pdf");
+
+              if (isImage) {
+                return (
+                  <div
+                    key={`${att.name}-${idx}`}
+                    style={{
+                      borderRadius: 8,
+                      overflow: "hidden",
+                      border: "1px solid rgba(255,255,255,0.18)",
+                      maxWidth: 180,
+                    }}
+                  >
+                    <Image
+                      src={att.previewUrl || att.url}
+                      alt={att.name}
+                      style={{
+                        maxHeight: 140,
+                        objectFit: "cover",
+                        display: "block",
+                      }}
+                    />
+                    <div
+                      style={{
+                        padding: "3px 8px",
+                        fontSize: 11,
+                        background: "rgba(0,0,0,0.45)",
+                        color: "#e6e6fa",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {att.name}
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  key={`${att.name}-${idx}`}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    padding: "6px 10px",
+                    borderRadius: 8,
+                    background: "rgba(0, 0, 0, 0.28)",
+                    border: "1px solid rgba(255, 255, 255, 0.16)",
+                    maxWidth: 220,
+                  }}
+                >
+                  {isPdf ? (
+                    <FilePdfOutlined
+                      style={{ fontSize: 18, color: "#ff7875" }}
+                    />
+                  ) : (
+                    <FileTextOutlined
+                      style={{ fontSize: 18, color: "#91caff" }}
+                    />
+                  )}
+                  <div style={{ overflow: "hidden" }}>
+                    <div
+                      title={att.name}
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 500,
+                        color: "#fff",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {att.name}
+                    </div>
+                    {att.size !== null && (
+                      <div
+                        style={{
+                          fontSize: 10,
+                          color: "rgba(255,255,255,0.65)",
+                        }}
+                      >
+                        {formatBytes(att.size)}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {msg.content ? (
           <>
             <MarkdownContent content={msg.content} />

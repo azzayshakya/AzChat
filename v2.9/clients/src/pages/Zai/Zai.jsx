@@ -140,9 +140,55 @@ export function Zai() {
   };
 
   // 6. Send prompt to Express /api/ai/chat & stream NDJSON response
-  const handleSend = async (overridePrompt) => {
-    const promptText = (overridePrompt ?? text).trim();
-    if (!promptText || sending) return;
+  // Inside Zai.jsx — replace handleSend with this:
+  const TEXT_EXTENSIONS = new Set([
+    "txt",
+    "md",
+    "js",
+    "jsx",
+    "ts",
+    "tsx",
+    "py",
+    "java",
+    "c",
+    "cpp",
+    "json",
+    "csv",
+    "html",
+    "css",
+    "sql",
+    "xml",
+    "yaml",
+    "yml",
+    "log",
+  ]);
+
+  const extractReadableFiles = async (files = []) => {
+    const sections = [];
+    for (const file of files) {
+      const ext = file.name.split(".").pop()?.toLowerCase() || "";
+      const isTextLike =
+        file.type.startsWith("text/") ||
+        file.type === "application/json" ||
+        TEXT_EXTENSIONS.has(ext);
+
+      if (isTextLike) {
+        try {
+          const content = await file.text();
+          sections.push(`--- File: ${file.name} ---\n${content}`);
+        } catch {
+          sections.push(`--- File: ${file.name} (could not read text) ---`);
+        }
+      }
+    }
+    return sections.join("\n\n");
+  };
+
+  const handleSend = async (overridePrompt, attachedFiles = []) => {
+    const rawPrompt = (overridePrompt ?? text).trim();
+    const hasFiles = Array.isArray(attachedFiles) && attachedFiles.length > 0;
+
+    if ((!rawPrompt && !hasFiles) || sending) return;
 
     if (!ollamaOnline || !modelAvailable) {
       antMsg.error(
@@ -152,13 +198,38 @@ export function Zai() {
       return;
     }
 
+    // Build attachment metadata + local preview URLs for immediate display in chat bubble
+    const attachmentPreviews = hasFiles
+      ? attachedFiles.map((file) => ({
+          name: file.name,
+          size: file.size,
+          type: file.type,
+          previewUrl: file.type?.startsWith("image/")
+            ? URL.createObjectURL(file)
+            : null,
+        }))
+      : [];
+
+    // Read code/text files client-side so Ollama receives their content immediately
+    const extractedFileText = hasFiles
+      ? await extractReadableFiles(attachedFiles)
+      : "";
+
+    const displayPrompt =
+      rawPrompt || `Uploaded ${attachedFiles.length} file(s)`;
+
+    const fullPromptForAI = [rawPrompt, extractedFileText]
+      .filter(Boolean)
+      .join("\n\n");
+
     setText("");
     setSending(true);
 
     const tempUserMsg = {
       id: `temp_user_${Date.now()}`,
       role: "user",
-      content: promptText,
+      content: displayPrompt,
+      attachments: attachmentPreviews,
       createdAt: new Date().toISOString(),
     };
 
@@ -178,20 +249,45 @@ export function Zai() {
 
     try {
       const token = getToken();
-      const response = await fetch(`${API_BASE}/api/ai/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          sessionId: activeSessionId,
-          prompt: promptText,
-          mode,
-          model: selectedModel,
-        }),
-      });
+
+      // Send FormData when files are attached (for backend Multer/PDF/image parsing),
+      // or standard JSON when text-only so existing Express body-parser works unchanged.
+      let fetchOptions;
+      if (hasFiles) {
+        const formData = new FormData();
+        if (activeSessionId) formData.append("sessionId", activeSessionId);
+        formData.append("prompt", fullPromptForAI);
+        formData.append("displayContent", displayPrompt);
+        formData.append("mode", mode);
+        formData.append("model", selectedModel);
+        attachedFiles.forEach((file) => formData.append("files", file));
+
+        fetchOptions = {
+          method: "POST",
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          signal: controller.signal,
+          body: formData,
+        };
+      } else {
+        fetchOptions = {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            sessionId: activeSessionId,
+            prompt: fullPromptForAI,
+            mode,
+            model: selectedModel,
+          }),
+        };
+      }
+
+      const response = await fetch(`${API_BASE}/api/ai/chat`, fetchOptions);
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
@@ -212,7 +308,7 @@ export function Zai() {
 
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
-        buffer = lines.pop() || ""; // Keep incomplete trailing JSON fragment
+        buffer = lines.pop() || "";
 
         for (const line of lines) {
           if (!line.trim()) continue;
@@ -241,7 +337,7 @@ export function Zai() {
               setMessages((prev) =>
                 prev.map((m) => (m.id === tempAiMsgId ? event.message : m))
               );
-              fetchSessions(); // Refresh sidebar order
+              fetchSessions();
             } else if (event.type === "error") {
               throw new Error(event.error);
             }

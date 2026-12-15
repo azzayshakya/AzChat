@@ -3,6 +3,7 @@ const {
   createGroup,
   getMyGroups,
   getGroup,
+  joinGroup,
   updateGroup,
   addMember,
   removeMember,
@@ -17,6 +18,7 @@ router.use(authMiddleware);
 router.post("/groups", createGroup); // POST   /api/groups
 router.get("/groups", getMyGroups); // GET    /api/groups
 router.get("/groups/:groupId", getGroup); // GET    /api/groups/:groupId
+router.post("/groups/:groupId/join", joinGroup); // POST   /api/groups/:groupId/join
 router.patch("/groups/:groupId", updateGroup); // PATCH  /api/groups/:groupId
 router.delete("/groups/:groupId", deleteGroup); // DELETE /api/groups/:groupId
 

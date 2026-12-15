@@ -10,7 +10,7 @@ const {
   deleteFileFromDisk,
   getFileCategory,
 } = require("../utils/fileUtils");
-const { isGroupMember } = require("../utils/groupUtils");
+const { isGroupMember, canAccessGroup } = require("../utils/groupUtils");
 
 // ─── Get direct messages ──────────────────────────────────────────────────────
 function getMessages(req, res) {
@@ -38,7 +38,7 @@ function getGroupMessages(req, res) {
   const { groupId } = req.params;
   const db = readDB();
 
-  if (!isGroupMember(groupId, currentUserId)) {
+  if (!canAccessGroup(groupId, currentUserId)) {
     return res
       .status(403)
       .json({ error: "You are not a member of this group" });
@@ -139,7 +139,7 @@ async function uploadFileMessage(req, res) {
         .json({ error: "receiverId or groupId is required" });
     }
 
-    if (groupId && !isGroupMember(groupId, currentUserId)) {
+    if (groupId && !canAccessGroup(groupId, currentUserId)) {
       return res
         .status(403)
         .json({ error: "You are not a member of this group" });
@@ -155,6 +155,16 @@ async function uploadFileMessage(req, res) {
       : [currentUserId, receiverId].sort().join("_");
 
     const db = readDB();
+
+    if (isGroup && !isGroupMember(groupId, currentUserId)) {
+      db.groupMembers.push({
+        id: crypto.randomUUID(),
+        groupId,
+        userId: currentUserId,
+        role: "member",
+        joinedAt: new Date().toISOString(),
+      });
+    }
 
     const msg = {
       id: crypto.randomUUID(),

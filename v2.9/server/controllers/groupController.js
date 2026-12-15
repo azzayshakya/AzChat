@@ -3,13 +3,18 @@ const { readDB, writeDB } = require("../models/db");
 const {
   getGroupWithMembers,
   isGroupMember,
+  canAccessGroup,
   isGroupAdmin,
 } = require("../utils/groupUtils");
+
+const ALLOWED_GROUP_TYPES = ["general", "public"];
+const PUBLIC_CREATOR_ROLES = ["admin", "developer"];
 
 // ─── Create group ─────────────────────────────────────────────────────────────
 function createGroup(req, res) {
   const currentUserId = req.user.userId;
-  const { name, description } = req.body;
+  const userRole = req.user.role;
+  const { name, description, type } = req.body;
 
   if (!name || name.trim().length < 2) {
     return res
@@ -22,12 +27,27 @@ function createGroup(req, res) {
       .json({ error: "Group name must be at most 50 characters" });
   }
 
+  const groupType = type ? type.toLowerCase().trim() : "general";
+
+  if (!ALLOWED_GROUP_TYPES.includes(groupType)) {
+    return res
+      .status(400)
+      .json({ error: "Invalid group type. Must be 'general' or 'public'" });
+  }
+
+  if (groupType === "public" && !PUBLIC_CREATOR_ROLES.includes(userRole)) {
+    return res.status(403).json({
+      error: "Only admins or developers can create a public group",
+    });
+  }
+
   const db = readDB();
 
   const group = {
     id: crypto.randomUUID(),
     name: name.trim(),
     description: description?.trim() || "",
+    type: groupType,
     ownerId: currentUserId,
     createdAt: new Date().toISOString(),
   };
@@ -48,25 +68,31 @@ function createGroup(req, res) {
   return res.status(201).json({ data: getGroupWithMembers(group.id) });
 }
 
-// ─── Get all groups for current user ─────────────────────────────────────────
+// ─── Get all groups for current user (member groups + public groups) ──────────
 function getMyGroups(req, res) {
   const currentUserId = req.user.userId;
   const db = readDB();
 
-  const memberGroupIds = db.groupMembers
-    .filter((gm) => gm.userId === currentUserId)
-    .map((gm) => gm.groupId);
+  const memberGroupIds = new Set(
+    db.groupMembers
+      .filter((gm) => gm.userId === currentUserId)
+      .map((gm) => gm.groupId),
+  );
 
-  const groups = memberGroupIds
-    .map((groupId) => {
-      const group = getGroupWithMembers(groupId);
+  const visibleGroups = db.groups.filter(
+    (g) => memberGroupIds.has(g.id) || (g.type || "general") === "public",
+  );
+
+  const groups = visibleGroups
+    .map((g) => {
+      const group = getGroupWithMembers(g.id);
       if (!group) return null;
 
       const messages = db.messages
         .filter(
           (m) =>
             m.chatType === "group" &&
-            m.chatId === groupId &&
+            m.chatId === g.id &&
             !(m.deletedForUsers || []).includes(currentUserId),
         )
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -75,6 +101,7 @@ function getMyGroups(req, res) {
 
       return {
         ...group,
+        isMember: memberGroupIds.has(g.id),
         lastMessage,
         lastActivityAt: lastMessage?.createdAt || group.createdAt,
       };
@@ -90,25 +117,60 @@ function getGroup(req, res) {
   const currentUserId = req.user.userId;
   const { groupId } = req.params;
 
-  if (!isGroupMember(groupId, currentUserId)) {
+  const group = getGroupWithMembers(groupId);
+  if (!group) return res.status(404).json({ error: "Group not found" });
+
+  if (!canAccessGroup(groupId, currentUserId)) {
     return res
       .status(403)
       .json({ error: "You are not a member of this group" });
   }
 
-  const group = getGroupWithMembers(groupId);
+  return res.json({
+    data: {
+      ...group,
+      isMember: isGroupMember(groupId, currentUserId),
+    },
+  });
+}
+
+// ─── Join public group ────────────────────────────────────────────────────────
+function joinGroup(req, res) {
+  const currentUserId = req.user.userId;
+  const { groupId } = req.params;
+
+  const db = readDB();
+  const group = db.groups.find((g) => g.id === groupId);
   if (!group) return res.status(404).json({ error: "Group not found" });
 
-  return res.json({ data: group });
+  if ((group.type || "general") !== "public") {
+    return res
+      .status(403)
+      .json({ error: "Only public groups can be joined directly" });
+  }
+
+  if (!isGroupMember(groupId, currentUserId)) {
+    db.groupMembers.push({
+      id: crypto.randomUUID(),
+      groupId,
+      userId: currentUserId,
+      role: "member",
+      joinedAt: new Date().toISOString(),
+    });
+    writeDB(db);
+  }
+
+  return res.status(201).json({ data: getGroupWithMembers(groupId) });
 }
 
 // ─── Update group info (admin/owner only) ────────────────────────────────────
 function updateGroup(req, res) {
   const currentUserId = req.user.userId;
+  const userRole = req.user.role;
   const { groupId } = req.params;
-  const { name, description } = req.body;
+  const { name, description, type } = req.body;
 
-  if (!isGroupAdmin(groupId, currentUserId)) {
+  if (!isGroupAdmin(groupId, currentUserId) && userRole !== "admin") {
     return res
       .status(403)
       .json({ error: "Only group admins can update group info" });
@@ -126,6 +188,15 @@ function updateGroup(req, res) {
   }
   if (description !== undefined) {
     db.groups[groupIndex].description = description.trim();
+  }
+  if (type !== undefined) {
+    const nextType = type.toLowerCase().trim();
+    if (!ALLOWED_GROUP_TYPES.includes(nextType)) {
+      return res
+        .status(400)
+        .json({ error: "Invalid group type. Must be 'general' or 'public'" });
+    }
+    db.groups[groupIndex].type = nextType;
   }
 
   writeDB(db);
@@ -312,6 +383,7 @@ module.exports = {
   createGroup,
   getMyGroups,
   getGroup,
+  joinGroup,
   updateGroup,
   addMember,
   removeMember,

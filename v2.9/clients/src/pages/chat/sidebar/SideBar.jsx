@@ -5,6 +5,7 @@ import {
   Avatar,
   Dropdown,
   Button,
+  Tag,
   message as antMsg,
 } from "antd";
 import {
@@ -19,6 +20,7 @@ import {
   InfoCircleOutlined,
   StarOutlined,
   BulbOutlined,
+  GlobalOutlined,
 } from "@ant-design/icons";
 import { features } from "../../../utils/features.js";
 import { api } from "../../../api.js";
@@ -79,6 +81,13 @@ export function SideBar({
           : 0;
         return tB - tA;
       });
+
+  const filteredGroups = searchQ
+    ? groups.filter((g) =>
+        g.name?.toLowerCase().includes(searchQ.toLowerCase())
+      )
+    : groups;
+
   const allItems = [
     ...sortedContacts.map((contact) => ({
       ...contact,
@@ -86,7 +95,7 @@ export function SideBar({
       lastActivityAt: contact.lastMessage?.createdAt || "",
     })),
 
-    ...groups.map((group) => ({
+    ...filteredGroups.map((group) => ({
       ...group,
       itemType: "group",
       lastActivityAt:
@@ -97,6 +106,7 @@ export function SideBar({
       new Date(b.lastActivityAt || 0).getTime() -
       new Date(a.lastActivityAt || 0).getTime()
   );
+
   const handleDeleteContact = async (contactId) => {
     try {
       await api.delete(`/contacts/${contactId}`);
@@ -116,6 +126,7 @@ export function SideBar({
       antMsg.error(err?.response?.data?.error || "Failed to delete group");
     }
   };
+
   const getContactMenuItems = (contactId) =>
     features.deleteContact && !searchQ
       ? [
@@ -128,6 +139,115 @@ export function SideBar({
           },
         ]
       : [];
+
+  const renderGroupRow = (group, keyPrefix = "group") => {
+    const isSelected = selectedType === "group" && selectedId === group.id;
+    const myRole = group.members?.find((m) => m.id === currentUser.id)?.role;
+    const canDelete =
+      myRole === "owner" || currentUser.role === USER_ROLES.ADMIN;
+    const isPublic = (group.type || "general") === "public";
+
+    const menuItems = canDelete
+      ? [
+          {
+            key: "delete",
+            label: "Delete group",
+            icon: <DeleteOutlined />,
+            danger: true,
+            onClick: () => handleDeleteGroup(group.id),
+          },
+        ]
+      : [];
+
+    return (
+      <div
+        key={`${keyPrefix}-${group.id}`}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          margin: "10px 15px",
+          borderRadius: 11,
+          cursor: "pointer",
+          transition: "background 0.12s",
+          background: isSelected ? "transparent" : "var(--theme-bg-light)",
+          outline: isSelected ? "rgb(102 126 234 / 90%) solid 2px" : "none",
+        }}
+      >
+        <div
+          onClick={() => onSelectGroup(group)}
+          style={{
+            flex: 1,
+            padding: "12px 16px",
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            minWidth: 0,
+          }}
+        >
+          <Avatar
+            style={{
+              background: isPublic ? "#10b981" : "#764ba2",
+              flexShrink: 0,
+            }}
+            icon={isPublic ? <GlobalOutlined /> : <TeamOutlined />}
+          />
+          <div style={{ overflow: "hidden", flex: 1 }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                color: "#fff",
+                fontWeight: 500,
+                fontSize: 13,
+              }}
+            >
+              <span
+                style={{
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {group.name}
+              </span>
+              {isPublic && (
+                <Tag
+                  color="green"
+                  style={{
+                    margin: 0,
+                    fontSize: 10,
+                    lineHeight: "16px",
+                    padding: "0 5px",
+                    borderRadius: 4,
+                  }}
+                >
+                  Public
+                </Tag>
+              )}
+            </div>
+            <div style={{ color: "#666", fontSize: 11 }}>
+              {group.members?.length || 0} members
+            </div>
+          </div>
+        </div>
+        {menuItems.length > 0 && (
+          <Dropdown menu={{ items: menuItems }} trigger={["click"]}>
+            <EllipsisOutlined
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                color: "#555",
+                padding: "0 10px",
+                cursor: "pointer",
+                fontSize: 16,
+              }}
+            />
+          </Dropdown>
+        )}
+      </div>
+    );
+  };
+
   const tabStyle = (active) => ({
     flex: 1,
     padding: "8px 0",
@@ -159,7 +279,6 @@ export function SideBar({
           alignItems: "center",
           justifyContent: "space-between",
           flexShrink: 0,
-          // border: "2px red solid",
           background: "var(--theme-bg-light)",
           margin: "12px 15px 3px",
           borderRadius: 11,
@@ -256,7 +375,6 @@ export function SideBar({
                 border: "none",
                 fontFamily: "inherit",
                 transition: "all 0.15s",
-
                 background:
                   tab === key ? "var(--primary-color)" : "transparent",
                 color: tab === key ? "white" : "var(--text-muted)",
@@ -279,7 +397,9 @@ export function SideBar({
                 <SearchOutlined style={{ color: "var(--text-highlight)" }} />
               )
             }
-            placeholder="Search users..."
+            placeholder={
+              tab === "all" ? "Search users or groups..." : "Search users..."
+            }
             value={searchQ}
             onChange={(e) => onSearch(e.target.value)}
             style={{
@@ -342,6 +462,8 @@ export function SideBar({
                   </div>
                 );
               }
+
+              return renderGroupRow(item, "all-group");
             })
           )
         ) : tab === "chats" ? (
@@ -434,94 +556,7 @@ export function SideBar({
                 Create Group
               </Button>
             </div>
-            {groups.map((group) => {
-              const isSelected =
-                selectedType === "group" && selectedId === group.id;
-              const myRole = group.members?.find(
-                (m) => m.id === currentUser.id
-              )?.role;
-              const canDelete = myRole === "owner";
-
-              const menuItems = canDelete
-                ? [
-                    {
-                      key: "delete",
-                      label: "Delete group",
-                      icon: <DeleteOutlined />,
-                      danger: true,
-                      onClick: (e) => handleDeleteGroup(group.id),
-                    },
-                  ]
-                : [];
-
-              return (
-                <div
-                  key={group.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    // border: "2px blue solid",
-                    // gap: 10,
-                    // padding: "8px 10px",
-                    margin: "10px 15px",
-                    borderRadius: 11,
-                    cursor: "pointer",
-                    transition: "background 0.12s",
-                    background: isSelected
-                      ? "transparent"
-                      : "var(--theme-bg-light)",
-                    outline: isSelected
-                      ? "rgb(102 126 234 / 90%) solid 2px"
-                      : "none",
-                  }}
-                >
-                  <div
-                    onClick={() => onSelectGroup(group)}
-                    style={{
-                      flex: 1,
-                      padding: "12px 16px",
-                      // cursor: "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 12,
-                      // background: isSelected ? "#1e1e3a" : "transparent",
-                      // borderLeft: isSelected
-                      //   ? "3px solid #764ba2"
-                      //   : "3px solid transparent",
-                      // transition: "all 0.15s",
-                    }}
-                  >
-                    <Avatar
-                      style={{ background: "#764ba2", flexShrink: 0 }}
-                      icon={<TeamOutlined />}
-                    />
-                    <div style={{ overflow: "hidden", flex: 1 }}>
-                      <div
-                        style={{ color: "#fff", fontWeight: 500, fontSize: 13 }}
-                      >
-                        {group.name}
-                      </div>
-                      <div style={{ color: "#666", fontSize: 11 }}>
-                        {group.members?.length || 0} members
-                      </div>
-                    </div>
-                  </div>
-                  {menuItems.length > 0 && (
-                    <Dropdown menu={{ items: menuItems }} trigger={["click"]}>
-                      <EllipsisOutlined
-                        onClick={(e) => e.stopPropagation()}
-                        style={{
-                          color: "#555",
-                          padding: "0 10px",
-                          cursor: "pointer",
-                          fontSize: 16,
-                        }}
-                      />
-                    </Dropdown>
-                  )}
-                </div>
-              );
-            })}
+            {groups.map((group) => renderGroupRow(group, "group"))}
           </>
         )}
       </div>
@@ -532,6 +567,7 @@ export function SideBar({
       />
       <CreateGroupModal
         open={showCreateGroup}
+        currentUser={currentUser}
         onClose={() => setShowCreateGroup(false)}
         onCreated={(g) => setGroups((prev) => [...prev, g])}
       />

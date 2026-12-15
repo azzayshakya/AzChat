@@ -1,195 +1,172 @@
-import React, {
-  useState,
-  useRef,
-  useEffect,
-  useMemo,
-  useCallback,
-} from "react";
-import {
-  EMOJI_CATEGORIES,
-  ALL_EMOJIS,
-  QUICK_EMOJIS,
-} from "../../../../data/emojiData";
+import React from "react";
+import { Input, Spin } from "antd";
+import { SearchOutlined } from "@ant-design/icons";
+import useGifs from "../hooks/useGifs";
 
-export default function EmojiPicker({ onSelect, onClose }) {
-  const [search, setSearch] = useState("");
-  const [activeCategory, setActiveCategory] = useState(EMOJI_CATEGORIES[0].id);
-  const searchRef = useRef(null);
-  const bodyRef = useRef(null);
-  const categoryRefs = useRef({});
-  useEffect(() => {
-    searchRef.current?.focus();
-  }, []);
+export default function GifPicker({ onSelect, onClose }) {
+  const {
+    query = "",
+    setQuery = () => {},
+    localGifs = [],
+    onlineGifs = [],
+    loadingLocal = false,
+    loadingOnline = false,
+    loadingMore = false,
+    hasMore = false,
+    onlineExhausted = true,
+    loadMore = () => {},
+  } = useGifs() || {};
 
-  const searchResults = useMemo(() => {
-    if (!search.trim()) return null;
-    const q = search.toLowerCase();
-    return ALL_EMOJIS.filter((e) => e.label.includes(q) || e.emoji === q);
-  }, [search]);
-
-  const scrollToCategory = useCallback((catId) => {
-    setActiveCategory(catId);
-    categoryRefs.current[catId]?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
-  }, []);
-
-  const handleBodyScroll = useCallback(() => {
-    if (search.trim()) return;
-    const bodyEl = bodyRef.current;
-    if (!bodyEl) return;
-    const bodyTop = bodyEl.getBoundingClientRect().top;
-    let closestId = EMOJI_CATEGORIES[0].id;
-    let minDist = Infinity;
-    for (const cat of EMOJI_CATEGORIES) {
-      const el = categoryRefs.current[cat.id];
-      if (!el) continue;
-      const dist = Math.abs(el.getBoundingClientRect().top - bodyTop);
-      if (dist < minDist) {
-        minDist = dist;
-        closestId = cat.id;
-      }
+  const handleScroll = (e) => {
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    if (
+      scrollHeight - scrollTop - clientHeight < 60 &&
+      hasMore &&
+      !loadingMore
+    ) {
+      loadMore();
     }
-    setActiveCategory(closestId);
-  }, [search]);
-
-  const handleEmojiClick = useCallback(
-    (emoji) => {
-      onSelect(emoji);
-    },
-    [onSelect]
-  );
+  };
 
   return (
     <div style={styles.container}>
-      <div style={styles.searchRow}>
-        <input
-          ref={searchRef}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search emoji…"
+      {/* Header + Search */}
+      <div style={styles.header}>
+        <span style={styles.headerTitle}>🎞 GIFs</span>
+        <Input
+          size="small"
+          autoFocus
+          allowClear
+          prefix={<SearchOutlined style={{ color: "#667eea" }} />}
+          placeholder="Search GIFs..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
           style={styles.searchInput}
         />
         <button
           style={styles.closeBtn}
           onClick={onClose}
-          aria-label="Close emoji picker"
+          aria-label="Close GIF picker"
         >
           ✕
         </button>
       </div>
 
-      {!search.trim() && (
-        <div style={styles.tabs}>
-          {EMOJI_CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => scrollToCategory(cat.id)}
-              title={cat.label}
-              style={{
-                ...styles.tabBtn,
-                ...(activeCategory === cat.id ? styles.tabBtnActive : {}),
-              }}
-            >
-              {cat.icon}
-            </button>
-          ))}
-        </div>
-      )}
-      <div ref={bodyRef} style={styles.body} onScroll={handleBodyScroll}>
-        {searchResults !== null ? (
-          searchResults.length === 0 ? (
-            <div style={styles.empty}>
-              <span style={{ fontSize: 28 }}>🔍</span>
-              <span style={styles.emptyText}>
-                No emojis found for "{search}"
-              </span>
-            </div>
-          ) : (
-            <div>
-              <div style={styles.catLabel}>
-                Results ({searchResults.length})
+      {/* Scrollable Body */}
+      <div style={styles.body} onScroll={handleScroll}>
+        {/* ─── Top GIFs (Always-available Local Manifest) ───────────────── */}
+        {loadingLocal ? (
+          <div style={styles.inlineStatus}>
+            <Spin size="small" />
+            <span style={styles.stateText}>Loading top GIFs…</span>
+          </div>
+        ) : (
+          localGifs.length > 0 && (
+            <div style={styles.section}>
+              <div style={styles.sectionLabel}>Top GIFs</div>
+              <div style={styles.grid}>
+                {localGifs.map((gif) => (
+                  <GifTile
+                    key={gif.id || gif.name}
+                    gif={gif}
+                    onSelect={onSelect}
+                  />
+                ))}
               </div>
-              <EmojiGrid emojis={searchResults} onSelect={handleEmojiClick} />
             </div>
           )
-        ) : (
-          EMOJI_CATEGORIES.map((cat) => (
-            <div key={cat.id} ref={(el) => (categoryRefs.current[cat.id] = el)}>
-              <div style={styles.catLabel}>{cat.label}</div>
-              <EmojiGrid emojis={cat.emojis} onSelect={handleEmojiClick} />
-            </div>
-          ))
         )}
+
+        {/* ─── Latest / Online GIFs ─────────────────────────────────────── */}
+        <div style={styles.section}>
+          {(onlineGifs.length > 0 || loadingOnline) && (
+            <div style={styles.sectionLabel}>
+              {query.trim() ? "Search Results" : "Latest GIFs"}
+            </div>
+          )}
+
+          {onlineGifs.length > 0 && (
+            <div style={styles.grid}>
+              {onlineGifs.map((gif) => (
+                <GifTile
+                  key={gif.id || gif.name}
+                  gif={gif}
+                  onSelect={onSelect}
+                />
+              ))}
+            </div>
+          )}
+
+          {(loadingOnline || loadingMore) && (
+            <div style={styles.inlineStatus}>
+              <Spin size="small" />
+              <span style={styles.stateText}>Loading latest GIFs…</span>
+            </div>
+          )}
+
+          {!loadingOnline && !loadingMore && onlineExhausted && (
+            <div style={styles.endNotice}>No more GIFs</div>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-function EmojiGrid({ emojis, onSelect }) {
-  return (
-    <div style={styles.grid}>
-      {emojis.map(({ emoji, label }) => (
-        <EmojiButton
-          key={emoji + label}
-          emoji={emoji}
-          label={label}
-          onSelect={onSelect}
-        />
-      ))}
-    </div>
-  );
-}
+function GifTile({ gif, onSelect }) {
+  const [hovered, setHovered] = React.useState(false);
 
-function EmojiButton({ emoji, label, onSelect }) {
-  const [hovered, setHovered] = useState(false);
   return (
     <button
-      onClick={() => onSelect(emoji)}
+      onClick={() => onSelect(gif)}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      title={label}
       style={{
-        ...styles.emojiBtn,
-        ...(hovered ? styles.emojiBtnHovered : {}),
+        ...styles.tile,
+        ...(hovered ? styles.tileHovered : {}),
       }}
+      title={gif.label || gif.name}
     >
-      {emoji}
+      <img
+        src={gif.previewUrl || gif.url}
+        alt={gif.label || gif.name}
+        style={styles.tileImg}
+        loading="lazy"
+      />
     </button>
   );
 }
 
 const styles = {
   container: {
-    background: "var(--dark-bg)",
+    background: "#10101e",
     borderTop: "1px solid #1e1e3a",
     display: "flex",
     flexDirection: "column",
-    maxHeight: 320,
-    minHeight: 200,
-    padding: "5px ",
-    margin: "5px 10px",
-    borderRadius: 11,
+    maxHeight: 300,
   },
-  searchRow: {
+  header: {
     display: "flex",
     alignItems: "center",
-    gap: 8,
-    padding: "8px 12px",
+    justifyContent: "space-between",
+    gap: 10,
+    padding: "8px 14px",
     borderBottom: "1px solid #1e1e3a",
     flexShrink: 0,
+  },
+  headerTitle: {
+    color: "#a78bfa",
+    fontWeight: 600,
+    fontSize: 13,
+    letterSpacing: 0.3,
+    whiteSpace: "nowrap",
   },
   searchInput: {
     flex: 1,
     background: "#1a1a2e",
     border: "1px solid #2a2a4a",
-    borderRadius: 8,
     color: "#fff",
-    fontSize: 12,
-    padding: "6px 10px",
-    outline: "none",
-    fontFamily: "system-ui",
+    borderRadius: 8,
   },
   closeBtn: {
     background: "none",
@@ -200,84 +177,68 @@ const styles = {
     padding: "2px 6px",
     borderRadius: 4,
     lineHeight: 1,
-    flexShrink: 0,
-  },
-  tabs: {
-    display: "flex",
-    gap: 2,
-    padding: "4px 10px",
-    borderBottom: "1px solid #1e1e3a",
-    flexShrink: 0,
-    overflowX: "auto",
-    scrollbarWidth: "none",
-    border: "2px solid var(--primary-color)",
-    borderRadius: "8px",
-    width: "fit-content",
-    margin: "4px 12px",
-  },
-  tabBtn: {
-    background: "none",
-    border: "1px solid transparent",
-    borderRadius: 6,
-    cursor: "pointer",
-    fontSize: 16,
-    padding: "6px 4px",
-    lineHeight: 1,
-    transition: "background 0.15s, border-color 0.15s",
-    flexShrink: 0,
-  },
-  tabBtnActive: {
-    background: "#1a1a2e",
-    borderColor: "#667eea",
+    transition: "color 0.15s",
   },
   body: {
-    flex: 1,
     overflowY: "auto",
-    padding: "8px 10px",
-    scrollbarWidth: "thin",
-    scrollbarColor: "#2a2a4a transparent",
-  },
-  catLabel: {
-    color: "#555",
-    fontSize: 10,
-    fontWeight: 600,
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-    marginBottom: 4,
-    marginTop: 6,
-    paddingLeft: 2,
-  },
-  grid: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: 2,
-    marginBottom: 4,
-  },
-  emojiBtn: {
-    background: "none",
-    border: "1px solid transparent",
-    borderRadius: 6,
-    cursor: "pointer",
-    fontSize: 20,
-    lineHeight: 1,
-    padding: "4px",
-    transition: "background 0.12s, transform 0.1s",
-  },
-  emojiBtnHovered: {
-    background: "#1a1a2e",
-    borderColor: "#2a2a4a",
-    transform: "scale(1.2)",
-  },
-  empty: {
+    flex: 1,
+    padding: "10px 12px",
     display: "flex",
     flexDirection: "column",
+    gap: 12,
+  },
+  section: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+  },
+  sectionLabel: {
+    color: "#94a3b8",
+    fontSize: 11,
+    fontWeight: 600,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  inlineStatus: {
+    display: "flex",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    minHeight: 100,
+    padding: "12px 0",
   },
-  emptyText: {
+  stateText: {
+    color: "#666",
+    fontSize: 12,
+  },
+  endNotice: {
+    textAlign: "center",
     color: "#555",
     fontSize: 12,
+    padding: "10px 0 4px",
+  },
+  grid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))",
+    gap: 8,
+  },
+  tile: {
+    background: "#1a1a2e",
+    border: "1px solid #2a2a4a",
+    borderRadius: 8,
+    overflow: "hidden",
+    cursor: "pointer",
+    padding: 0,
+    aspectRatio: "1 / 1",
+    transition: "border-color 0.15s, transform 0.12s",
+  },
+  tileHovered: {
+    borderColor: "#667eea",
+    transform: "scale(1.04)",
+  },
+  tileImg: {
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    display: "block",
   },
 };

@@ -2,20 +2,37 @@ const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 
 const { readDB, writeDB } = require("../models/db");
-
 const { generateToken } = require("../utils/jwt");
-
 const { validateRegisterData } = require("../utils/validateAuth");
+const {
+  saveFileToDisk,
+  validateFile,
+  getFileCategory,
+  deleteFileFromDisk,
+} = require("../utils/fileUtils");
 
 // Store invalidated tokens in memory
 const blacklistedTokens = [];
+
+function formatUserResponse(user, overrideOnline) {
+  return {
+    id: user.id,
+    username: user.username,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    avatar: user.avatar || null,
+    isOnline:
+      overrideOnline !== undefined ? overrideOnline : Boolean(user.isOnline),
+    lastSeen: user.lastSeen,
+  };
+}
 
 // Register controller
 async function register(req, res, next) {
   try {
     let { username, email, password } = req.body;
 
-    // Validate input
     const validationError = validateRegisterData({
       username,
       email,
@@ -23,86 +40,49 @@ async function register(req, res, next) {
     });
 
     if (validationError) {
-      return res.status(400).json({
-        error: validationError,
-      });
+      return res.status(400).json({ error: validationError });
     }
 
-    // Normalize values
     username = username.trim().toLowerCase();
-
     email = email.trim().toLowerCase();
 
     const db = readDB();
 
-    // Check username exists
     if (db.users.find((u) => u.username === username)) {
-      return res.status(400).json({
-        error: "Username already taken",
-      });
+      return res.status(400).json({ error: "Username already taken" });
     }
 
-    // Check email exists
     if (db.users.find((u) => u.email === email)) {
-      return res.status(400).json({
-        error: "Email already registered",
-      });
+      return res.status(400).json({ error: "Email already registered" });
     }
 
-    // Hash password
     const hash = await bcrypt.hash(
       password,
       Number(process.env.BCRYPT_SALT_ROUNDS) || 10,
     );
 
-    // Create user object
     const user = {
-      id: crypto.randomUUID(), // Better unique ID
-
+      id: crypto.randomUUID(),
       username,
-
-      // Auto copied from username
       name: username,
-
       email,
-
+      avatar: null,
       passwordHash: hash,
-
       role: process.env.DEFAULT_USER_ROLE || "user",
-
       isOnline: false,
-
       lastSeen: null,
-
       createdAt: new Date().toISOString(),
     };
 
     db.users.push(user);
-
     writeDB(db);
 
-    // Generate token
     const token = generateToken(user);
 
     res.status(201).json({
       data: {
         token,
-
-        user: {
-          id: user.id,
-
-          username: user.username,
-
-          name: user.name,
-
-          email: user.email,
-
-          role: user.role,
-
-          isOnline: true,
-
-          lastSeen: user.lastSeen,
-        },
+        user: formatUserResponse(user, true),
       },
     });
   } catch (error) {
@@ -115,65 +95,117 @@ async function login(req, res, next) {
   try {
     let { identity, password } = req.body;
 
-    // Required fields
     if (!identity || !password) {
       return res.status(400).json({
         error: "Identity and password are required",
       });
     }
 
-    // Normalize identity
     identity = identity.trim().toLowerCase();
 
     const db = readDB();
 
-    // Find user
     const user = db.users.find(
       (u) => u.username === identity || u.email === identity,
     );
 
     if (!user) {
-      return res.status(401).json({
-        error: "User not found",
-      });
+      return res.status(401).json({ error: "User not found" });
     }
 
-    // Compare password
     const ok = await bcrypt.compare(password, user.passwordHash);
 
     if (!ok) {
-      return res.status(401).json({
-        error: "Wrong password",
-      });
+      return res.status(401).json({ error: "Wrong password" });
     }
 
-    // Update online state
     user.isOnline = true;
-
     writeDB(db);
 
-    // Generate token
     const token = generateToken(user);
 
     res.json({
       data: {
         token,
+        user: formatUserResponse(user, true),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
 
-        user: {
-          id: user.id,
+// PATCH /api/auth/profile  (or /api/users/profile depending on how auth router is mounted)
+async function updateProfile(req, res, next) {
+  try {
+    const userId = req.user?.id || req.user?.userId;
+    const { name } = req.body || {};
+    const file = req.file;
 
-          username: user.username,
+    if (name === undefined && !file) {
+      return res.status(400).json({
+        error: "Provide a name or profile image to update",
+      });
+    }
 
-          name: user.name,
+    // Validate name if provided
+    let trimmedName;
+    if (name !== undefined) {
+      if (typeof name !== "string" || !name.trim()) {
+        return res.status(400).json({
+          error: "Display name cannot be empty",
+        });
+      }
+      trimmedName = name.trim();
+      if (trimmedName.length > 40) {
+        return res.status(400).json({
+          error: "Display name cannot exceed 40 characters",
+        });
+      }
+    }
 
-          email: user.email,
+    const db = readDB();
+    const user = db.users.find((u) => u.id === userId);
 
-          role: user.role,
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
 
-          isOnline: true,
+    // Validate and save new avatar image if provided
+    if (file) {
+      const fileError = validateFile(file);
+      if (fileError) {
+        return res.status(400).json({ error: fileError });
+      }
 
-          lastSeen: user.lastSeen,
-        },
+      const category = getFileCategory(file.mimetype);
+      if (category !== "image") {
+        return res.status(400).json({
+          error: "Profile picture must be an image file",
+        });
+      }
+
+      const saved = await saveFileToDisk(file);
+
+      // Clean up previous avatar file from disk if one existed
+      if (user.avatar) {
+        deleteFileFromDisk(user.avatar);
+      }
+
+      user.avatar = saved.url;
+    }
+
+    if (trimmedName !== undefined) {
+      user.name = trimmedName;
+    }
+
+    user.updatedAt = new Date().toISOString();
+    writeDB(db);
+
+    return res.json({
+      message: "Profile updated successfully",
+      data: {
+        user: formatUserResponse(user),
       },
     });
   } catch (error) {
@@ -193,7 +225,6 @@ function logout(req, res, next) {
 
     const db = readDB();
 
-    // Check both req.user.id and req.user.userId to prevent key mismatch
     const userId = req.user?.id || req.user?.userId;
     const user = db.users.find((u) => u.id === userId);
 
@@ -213,7 +244,6 @@ function logout(req, res, next) {
 
 function checkUsername(req, res) {
   const db = readDB();
-
   const username = req.params.username.trim().toLowerCase();
 
   res.json({
@@ -223,7 +253,6 @@ function checkUsername(req, res) {
 
 function checkEmail(req, res) {
   const db = readDB();
-
   const email = req.params.email.trim().toLowerCase();
 
   res.json({
@@ -235,6 +264,7 @@ module.exports = {
   register,
   login,
   logout,
+  updateProfile,
   checkUsername,
   checkEmail,
   blacklistedTokens,

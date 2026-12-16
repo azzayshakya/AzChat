@@ -53,8 +53,6 @@ function SectionHeader({ title, right }) {
 const TABS = [
   { key: "overview", label: "Overview & Users", icon: "📊" },
   { key: "groups", label: "Groups", icon: "👥" },
-  { key: "chats", label: "Chats", icon: "💬" },
-  { key: "connections", label: "Connections", icon: "🔗" },
 ];
 
 export default function Admin() {
@@ -133,14 +131,6 @@ export default function Admin() {
   useEffect(() => {
     fetchOverview();
   }, [fetchOverview]);
-
-  useEffect(() => {
-    fetchChats();
-  }, [fetchChats]);
-
-  useEffect(() => {
-    fetchConnections();
-  }, [fetchConnections]);
 
   const onlineIds = useMemo(() => onlineUsers.map((u) => u.id), [onlineUsers]);
 
@@ -560,151 +550,12 @@ export default function Admin() {
     );
   };
 
-  // ── CHATS & CONNECTIONS ────────────────────────────────────
-
-  const renderChats = () => (
-    <div style={{ padding: 24 }}>
-      <SectionHeader
-        title="Chat Statistics"
-        right={<RangeFilter value={chatRange} onChange={setChatRange} />}
-      />
-      {loadingChats ? (
-        <CenteredSpin />
-      ) : chatStats ? (
-        <>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
-              gap: 16,
-              marginBottom: 28,
-            }}
-          >
-            <StatCard
-              icon="📨"
-              label="Total Messages"
-              value={chatStats.totalMessages}
-            />
-          </div>
-          {chatStats.messages.length === 0 ? (
-            <EmptyState text="No messages in this period" />
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              {chatStats.messages.slice(0, 50).map((msg) => (
-                <div
-                  key={msg.id}
-                  style={{
-                    background: theme.bgCard,
-                    border: `1px solid ${theme.border}`,
-                    borderRadius: theme.radius,
-                    padding: "10px 16px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                  }}
-                >
-                  <div
-                    style={{
-                      color: theme.primary,
-                      fontSize: 11,
-                      fontWeight: 600,
-                      minWidth: 90,
-                    }}
-                  >
-                    {new Date(msg.createdAt).toLocaleString([], {
-                      month: "short",
-                      day: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </div>
-                  <div
-                    style={{
-                      color: theme.textSecondary,
-                      fontSize: 13,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {msg.text}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </>
-      ) : null}
-    </div>
-  );
-
-  const renderConnections = () => (
-    <div style={{ padding: 24 }}>
-      <SectionHeader
-        title="User Connections"
-        right={<RangeFilter value={connRange} onChange={setConnRange} />}
-      />
-      {loadingConns ? (
-        <CenteredSpin />
-      ) : connections ? (
-        <>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
-              gap: 16,
-              marginBottom: 28,
-            }}
-          >
-            <StatCard
-              icon="🔗"
-              label="Unique Pairs"
-              value={connections.totalPairs}
-            />
-          </div>
-          {connections.connections.length === 0 ? (
-            <EmptyState text="No connections in this period" />
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {connections.connections.map((conn, i) => (
-                <div
-                  key={i}
-                  style={{
-                    background: theme.bgCard,
-                    border: `1px solid ${theme.border}`,
-                    borderRadius: theme.radiusLg,
-                    padding: "14px 18px",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 12,
-                  }}
-                >
-                  <div
-                    style={{
-                      color: theme.textPrimary,
-                      fontSize: 13,
-                      fontWeight: 600,
-                    }}
-                  >
-                    {conn.userA.username} ⇄ {conn.userB.username}
-                  </div>
-                  <Tag color={theme.primary}>{conn.totalMessages} msgs</Tag>
-                </div>
-              ))}
-            </div>
-          )}
-        </>
-      ) : null}
-    </div>
-  );
-
   return (
     <>
-      <Navbar />
       <div
         style={{
-          minHeight: "93vh",
+          height: "calc(100vh - 56px)", // or "100vh" if there is no top Navbar above Admin
+          overflowY: "auto",
           background: theme.bg,
           fontFamily: "system-ui",
         }}
@@ -731,8 +582,6 @@ export default function Admin() {
             <div>
               {active === "overview" && renderOverview()}
               {active === "groups" && renderGroups()}
-              {active === "chats" && renderChats()}
-              {active === "connections" && renderConnections()}
             </div>
           )}
         </Tabs>

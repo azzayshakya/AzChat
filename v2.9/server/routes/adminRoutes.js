@@ -8,8 +8,6 @@ const {
   makeGetOnlineUsers,
   getAllGroups,
   updateGroupSettings,
-  getChatStats,
-  getConnections,
   deleteUser,
   checkAdmin,
   postUserQuery,
@@ -38,9 +36,6 @@ module.exports = (getOnlineUsers) => {
   router.get("/groups", getAllGroups);
   router.patch("/groups/:groupId", updateGroupSettings);
 
-  // Stats & Queries
-  router.get("/chats", getChatStats);
-  router.get("/connections", getConnections);
   router.get("/get-user-query", getUserQuery);
 
   return router;

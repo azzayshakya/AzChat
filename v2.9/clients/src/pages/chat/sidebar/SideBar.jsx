@@ -33,6 +33,7 @@ import StatusBar from "../StatusBar/index.jsx";
 import { useStatus } from "../StatusBar/hooks/useStatus.js";
 import FeaturesModal from "../components/AzChatFeaturesModal.jsx";
 import { USER_ROLES } from "../../../utils/Enum.js";
+import { resolveAvatarUrl } from "../../../components/Navbar.jsx";
 
 export function SideBar({
   currentUser,
@@ -69,7 +70,6 @@ export function SideBar({
   } = useStatus(currentUser);
 
   const isOnline = (id) => onlineUsers.includes(id);
-
   const sortedContacts = searchQ
     ? searchResults
     : [...contacts].sort((a, b) => {
@@ -288,7 +288,11 @@ export function SideBar({
           <UserAvatar
             name={currentUser.username}
             size={40}
-            image={getProfileImage(currentUser)}
+            image={
+              (currentUser?.avatar &&
+                resolveAvatarUrl(currentUser.avatar, currentUser.role)) ||
+              getProfileImage(currentUser)
+            }
           />
           <div>
             <div

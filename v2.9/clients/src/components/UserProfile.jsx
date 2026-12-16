@@ -12,22 +12,29 @@ import {
 } from "@ant-design/icons";
 import { Divider, Input, Tooltip, message } from "antd";
 import { resolveAvatarUrl } from "./Navbar";
+import { getProfileImage } from "../utils/getProfileImage";
+
+const getUserAvatar = (user) => {
+  if (!user) return getProfileImage({});
+  if (user.avatar) {
+    return resolveAvatarUrl(user.avatar, user.role) || getProfileImage(user);
+  }
+  return getProfileImage(user);
+};
 
 const UserProfile = ({ user, logout, onUpdateProfile }) => {
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameInput, setNameInput] = useState(
     user?.name || user?.username || ""
   );
-  const [avatarPreview, setAvatarPreview] = useState(() =>
-    resolveAvatarUrl(user?.avatar, user?.role)
-  );
+  const [avatarPreview, setAvatarPreview] = useState(() => getUserAvatar(user));
   const [saving, setSaving] = useState(false);
 
   const fileInputRef = useRef(null);
 
   useEffect(() => {
     setNameInput(user?.name || user?.username || "");
-    setAvatarPreview(resolveAvatarUrl(user?.avatar, user?.role));
+    setAvatarPreview(getUserAvatar(user));
   }, [user]);
 
   const isAdmin = user?.role === "admin";
@@ -179,6 +186,9 @@ const UserProfile = ({ user, logout, onUpdateProfile }) => {
                   <img
                     src={avatarPreview}
                     alt={displayName}
+                    onError={() =>
+                      setAvatarPreview(getProfileImage(user || {}))
+                    }
                     style={{
                       width: "100%",
                       height: "100%",

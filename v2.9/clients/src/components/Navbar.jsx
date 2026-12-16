@@ -41,7 +41,7 @@ const AUTH_LINKS = [
   { label: "Features", path: "/feature" },
   { label: "Chat", path: "/chat" },
   { label: "Attendence", path: "/attendence" },
-  { label: "AIZ", path: "/Zai" },
+  { label: "AiZ", path: "/Zai" },
 ];
 
 export default function Navbar() {
@@ -80,6 +80,10 @@ export default function Navbar() {
   };
 
   const navbarAvatar = resolveAvatarUrl(currentUser?.avatar, currentUser?.role);
+  const visibleAuthLinks =
+    currentUser?.role === "admin"
+      ? [...AUTH_LINKS, { label: "Admin", path: "/admin" }]
+      : AUTH_LINKS;
 
   return (
     <nav
@@ -191,7 +195,7 @@ export default function Navbar() {
         </div>
       ) : (
         <div style={{ display: "flex", alignItems: "center", gap: 28 }}>
-          {AUTH_LINKS.map((item) => (
+          {visibleAuthLinks.map((item) => (
             <li
               key={item.path}
               onClick={() => nav(item.path)}

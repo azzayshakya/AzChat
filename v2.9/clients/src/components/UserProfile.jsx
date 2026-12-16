@@ -95,7 +95,7 @@ const UserProfile = ({ user, logout, onUpdateProfile }) => {
     <div
       style={{
         width: "290px",
-        background: "var(--theme-bg-light)",
+        background: "var(--secondary-color)",
         borderRadius: "18px",
         border: "1px solid var(--card-hover-border)",
         boxShadow: "0 16px 36px rgba(0, 0, 0, 0.45)",

@@ -6,6 +6,7 @@ import { getMessagePreview } from "../utils/messagePreview";
 import { getProfileImage } from "../../../../utils/getProfileImage";
 import UserAvatar from "../../../../components/UserAvatar";
 import { USER_ROLES } from "../../../../utils/Enum";
+import { resolveAvatarUrl } from "../../../../components/Navbar";
 
 const getRoleClass = (role) => {
   if (role === USER_ROLES.ADMIN) return "admin_text_color_main";
@@ -22,6 +23,9 @@ export default function ContactItem({
 }) {
   const hasUnread = contact.unreadCount > 0;
   const preview = getMessagePreview(contact.lastMessage);
+  const avatarSrc =
+    (contact?.avatar && resolveAvatarUrl(contact.avatar, contact.role)) ||
+    getProfileImage(contact);
 
   return (
     <div
@@ -39,7 +43,7 @@ export default function ContactItem({
           size={36}
           isOnline={isOnline}
           showOnlineStatus={true}
-          image={getProfileImage(contact)}
+          image={avatarSrc}
         />
       </div>
 

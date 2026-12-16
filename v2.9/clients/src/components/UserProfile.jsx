@@ -73,7 +73,7 @@ const UserProfile = ({ user, logout, onUpdateProfile }) => {
       message.error("Please select a valid image file");
       return;
     }
-    if (file.size > 3 * 1024 * 1024) {
+    if (file.size > 20 * 1024 * 1024) {
       message.error("Image must be smaller than 3MB");
       return;
     }

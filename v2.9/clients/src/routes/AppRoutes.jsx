@@ -10,7 +10,7 @@ import Register from "../pages/Register/Register.jsx";
 import Attendence from "../pages/Attendence/Attendence.jsx";
 import Features from "../pages/Features/Features.jsx";
 import { Chat } from "../pages/chat/Chat.jsx";
-import { Zai } from "../pages/Zai/Zai.jsx";
+import Admin from "../pages/admin/Admin.jsx";
 
 export default function AppRoutes() {
   return (
@@ -28,7 +28,7 @@ export default function AppRoutes() {
         <Route path="/chat" element={<Chat />} />
         <Route path="/attendence" element={<Attendence />} />
 
-        <Route path="/zai" element={<Zai />} />
+        <Route path="/zai" element={<Admin />} />
       </Route>
       <Route path="*" element={<Navigate to="/" />} />
     </Routes>

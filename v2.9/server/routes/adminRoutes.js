@@ -1,38 +1,47 @@
-const router = require('express').Router();
+const router = require("express").Router();
 
 const {
   getAllUsers,
+  getUserDetails,
+  toggleBlockUser,
+  updateUserRole,
   makeGetOnlineUsers,
+  getAllGroups,
+  updateGroupSettings,
   getChatStats,
   getConnections,
   deleteUser,
   checkAdmin,
   postUserQuery,
   getUserQuery,
-} = require('../controllers/adminController');
+} = require("../controllers/adminController");
 
-const authMiddleware = require('../middleware/authMiddleware');
+const authMiddleware = require("../middleware/authMiddleware");
+const roleMiddleware = require("../middleware/role.middleware");
 
-const roleMiddleware = require('../middleware/role.middleware');
-
-router.post('/post-user-query', postUserQuery);
+router.post("/post-user-query", postUserQuery);
 
 module.exports = (getOnlineUsers) => {
-  router.use(authMiddleware, roleMiddleware('admin'));
+  router.use(authMiddleware, roleMiddleware("admin"));
 
-  router.get('/users', getAllUsers);
+  router.get("/check", checkAdmin);
 
-  router.get('/online-users', makeGetOnlineUsers(getOnlineUsers));
+  // Users management
+  router.get("/users", getAllUsers);
+  router.get("/users/:userId", getUserDetails);
+  router.patch("/users/:userId/block", toggleBlockUser);
+  router.patch("/users/:userId/role", updateUserRole);
+  router.delete("/users/:userId", deleteUser);
+  router.get("/online-users", makeGetOnlineUsers(getOnlineUsers));
 
-  router.get('/chats', getChatStats);
+  // Groups management
+  router.get("/groups", getAllGroups);
+  router.patch("/groups/:groupId", updateGroupSettings);
 
-  router.get('/check', checkAdmin);
-
-  router.get('/connections', getConnections);
-
-  router.get('/get-user-query', getUserQuery);
-
-  router.delete('/users/:userId', deleteUser);
+  // Stats & Queries
+  router.get("/chats", getChatStats);
+  router.get("/connections", getConnections);
+  router.get("/get-user-query", getUserQuery);
 
   return router;
 };

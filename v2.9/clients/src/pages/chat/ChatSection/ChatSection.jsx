@@ -29,6 +29,8 @@ export default function ChatSection({
     );
   }
 
+  const isAnonymous = isGroupSelected && Boolean(selected.isAnonymous);
+
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
       {isGroupSelected ? (
@@ -48,6 +50,7 @@ export default function ChatSection({
         firstUnreadIndex={firstUnreadIndex}
         onMessageDeleted={onMessageDeleted}
         isGroup={isGroupSelected}
+        isAnonymous={isAnonymous}
         groupMembers={isGroupSelected ? selected.members : null}
       />
 
@@ -57,9 +60,11 @@ export default function ChatSection({
         onSend={onSend}
         sending={sending}
         placeholder={
-          isGroupSelected
-            ? `Message ${selected.name}...`
-            : `Message ${selected.username}...`
+          isAnonymous
+            ? `Send anonymously to ${selected.name}...`
+            : isGroupSelected
+              ? `Message ${selected.name}...`
+              : `Message ${selected.username}...`
         }
         selectedId={selected.id}
         isGroup={isGroupSelected}

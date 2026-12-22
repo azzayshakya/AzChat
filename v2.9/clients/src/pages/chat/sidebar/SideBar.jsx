@@ -11,16 +11,14 @@ import {
 import {
   SearchOutlined,
   WifiOutlined,
-  UserOutlined,
   DeleteOutlined,
   EllipsisOutlined,
   TeamOutlined,
   PlusOutlined,
   MessageOutlined,
-  InfoCircleOutlined,
-  StarOutlined,
   BulbOutlined,
-  GlobalOutlined,
+  UnlockOutlined,
+  EyeInvisibleOutlined,
 } from "@ant-design/icons";
 import { features } from "../../../utils/features.js";
 import { api } from "../../../api.js";
@@ -146,6 +144,7 @@ export function SideBar({
     const canDelete =
       myRole === "owner" || currentUser.role === USER_ROLES.ADMIN;
     const isPublic = (group.type || "general") === "public";
+    const isAnonymous = Boolean(group.isAnonymous);
 
     const menuItems = canDelete
       ? [
@@ -159,6 +158,15 @@ export function SideBar({
         ]
       : [];
 
+    const avatarBg = isAnonymous ? "#050b08" : isPublic ? "#0ea5e9" : "#764ba2";
+    const avatarIcon = isAnonymous ? (
+      <EyeInvisibleOutlined style={{ color: "#39ff6a" }} />
+    ) : isPublic ? (
+      <UnlockOutlined />
+    ) : (
+      <TeamOutlined />
+    );
+
     return (
       <div
         key={`${keyPrefix}-${group.id}`}
@@ -168,9 +176,21 @@ export function SideBar({
           margin: "10px 15px",
           borderRadius: 11,
           cursor: "pointer",
-          transition: "background 0.12s",
-          background: isSelected ? "transparent" : "var(--theme-bg-light)",
-          outline: isSelected ? "rgb(102 126 234 / 90%) solid 2px" : "none",
+          transition: "all 0.15s",
+          background: isAnonymous
+            ? "linear-gradient(135deg, #070d14 0%, #0b1610 100%)"
+            : isSelected
+              ? "transparent"
+              : "var(--theme-bg-light)",
+          border: isAnonymous
+            ? "1px solid rgba(57, 255, 106, 0.25)"
+            : "1px solid transparent",
+          outline: isSelected
+            ? isAnonymous
+              ? "2px solid rgba(57, 255, 106, 0.7)"
+              : "rgb(102 126 234 / 90%) solid 2px"
+            : "none",
+          boxShadow: isAnonymous ? "0 0 10px rgba(57, 255, 106, 0.08)" : "none",
         }}
       >
         <div
@@ -186,10 +206,13 @@ export function SideBar({
         >
           <Avatar
             style={{
-              background: isPublic ? "#10b981" : "#764ba2",
+              background: avatarBg,
+              border: isAnonymous
+                ? "1px solid rgba(57, 255, 106, 0.5)"
+                : "none",
               flexShrink: 0,
             }}
-            icon={isPublic ? <GlobalOutlined /> : <TeamOutlined />}
+            icon={avatarIcon}
           />
           <div style={{ overflow: "hidden", flex: 1 }}>
             <div
@@ -197,9 +220,12 @@ export function SideBar({
                 display: "flex",
                 alignItems: "center",
                 gap: 6,
-                color: "#fff",
+                color: isAnonymous ? "#d1fae5" : "#fff",
                 fontWeight: 500,
                 fontSize: 13,
+                fontFamily: isAnonymous
+                  ? "'JetBrains Mono', monospace"
+                  : undefined,
               }}
             >
               <span
@@ -211,23 +237,48 @@ export function SideBar({
               >
                 {group.name}
               </span>
-              {isPublic && (
+              {isAnonymous ? (
                 <Tag
-                  color="green"
                   style={{
                     margin: 0,
-                    fontSize: 10,
-                    lineHeight: "16px",
+                    fontSize: 9,
+                    lineHeight: "15px",
                     padding: "0 5px",
                     borderRadius: 4,
+                    background: "rgba(57, 255, 106, 0.12)",
+                    border: "1px solid rgba(57, 255, 106, 0.35)",
+                    color: "#39ff6a",
+                    fontFamily: "'JetBrains Mono', monospace",
                   }}
                 >
-                  Public
+                  Anon
                 </Tag>
+              ) : (
+                isPublic && (
+                  <Tag
+                    color="green"
+                    style={{
+                      margin: 0,
+                      fontSize: 10,
+                      lineHeight: "16px",
+                      padding: "0 5px",
+                      borderRadius: 4,
+                    }}
+                  >
+                    Public
+                  </Tag>
+                )
               )}
             </div>
-            <div style={{ color: "#666", fontSize: 11 }}>
-              {group.members?.length || 0} members
+            <div
+              style={{
+                color: isAnonymous ? "rgba(57, 255, 106, 0.6)" : "#666",
+                fontSize: 11,
+              }}
+            >
+              {isAnonymous
+                ? `${group.members?.length || 0} hidden`
+                : `${group.members?.length || 0} members`}
             </div>
           </div>
         </div>
@@ -236,7 +287,7 @@ export function SideBar({
             <EllipsisOutlined
               onClick={(e) => e.stopPropagation()}
               style={{
-                color: "#555",
+                color: isAnonymous ? "rgba(57, 255, 106, 0.5)" : "#555",
                 padding: "0 10px",
                 cursor: "pointer",
                 fontSize: 16,
@@ -247,18 +298,6 @@ export function SideBar({
       </div>
     );
   };
-
-  const tabStyle = (active) => ({
-    flex: 1,
-    padding: "8px 0",
-    textAlign: "center",
-    cursor: "pointer",
-    fontSize: 12,
-    fontWeight: 600,
-    color: active ? "#a78bfa" : "var(--text-highlight)",
-    borderBottom: active ? "2px solid #667eea" : "2px solid transparent",
-    transition: "all 0.15s",
-  });
 
   return (
     <div

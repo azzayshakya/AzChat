@@ -10,7 +10,12 @@ const {
   deleteFileFromDisk,
   getFileCategory,
 } = require("../utils/fileUtils");
-const { isGroupMember, canAccessGroup } = require("../utils/groupUtils");
+const {
+  isGroupMember,
+  canAccessGroup,
+  getOrCreateAnonymousAlias,
+  sanitizeGroupMessage,
+} = require("../utils/groupUtils");
 
 // ─── Get direct messages ──────────────────────────────────────────────────────
 function getMessages(req, res) {
@@ -44,6 +49,8 @@ function getGroupMessages(req, res) {
       .json({ error: "You are not a member of this group" });
   }
 
+  const group = db.groups.find((g) => g.id === groupId);
+
   const msgs = db.messages
     .filter(
       (m) =>
@@ -51,7 +58,8 @@ function getGroupMessages(req, res) {
         m.chatType === "group" &&
         !(m.deletedForUsers && m.deletedForUsers.includes(currentUserId)),
     )
-    .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+    .map((m) => sanitizeGroupMessage(m, currentUserId, group));
 
   return res.json({ data: msgs });
 }
@@ -86,7 +94,7 @@ function markRead(req, res) {
 function deleteMessage(req, res) {
   const currentUserId = req.user.userId;
   const { messageId } = req.params;
-  const { deleteFor } = req.body; // 'me' | 'everyone'
+  const { deleteFor } = req.body;
   const db = readDB();
 
   const msgIndex = db.messages.findIndex((m) => m.id === messageId);
@@ -101,7 +109,6 @@ function deleteMessage(req, res) {
   }
 
   if (deleteFor === "everyone") {
-    // Delete physical file from disk if exists
     if (msg.file?.url) deleteFileFromDisk(msg.file.url);
 
     db.messages[msgIndex] = {
@@ -112,7 +119,6 @@ function deleteMessage(req, res) {
       deletedFor: "everyone",
     };
   } else {
-    // Soft-delete for current user only — file stays on disk
     const deletedForUsers = msg.deletedForUsers || [];
     if (!deletedForUsers.includes(currentUserId))
       deletedForUsers.push(currentUserId);
@@ -145,7 +151,6 @@ async function uploadFileMessage(req, res) {
         .json({ error: "You are not a member of this group" });
     }
 
-    // Save to disk — returns { url, mimetype, size }
     const saved = await saveFileToDisk(file);
     const category = getFileCategory(saved.mimetype);
 
@@ -155,8 +160,12 @@ async function uploadFileMessage(req, res) {
       : [currentUserId, receiverId].sort().join("_");
 
     const db = readDB();
+    const group = isGroup ? db.groups.find((g) => g.id === groupId) : null;
 
-    if (isGroup && !isGroupMember(groupId, currentUserId)) {
+    let anonymousAlias = null;
+    if (isGroup && group?.isAnonymous) {
+      anonymousAlias = getOrCreateAnonymousAlias(groupId, currentUserId, db);
+    } else if (isGroup && !isGroupMember(groupId, currentUserId)) {
       db.groupMembers.push({
         id: crypto.randomUUID(),
         groupId,
@@ -173,13 +182,14 @@ async function uploadFileMessage(req, res) {
       senderId: currentUserId,
       receiverId: isGroup ? null : receiverId,
       groupId: isGroup ? groupId : null,
+      anonymousAlias,
       text: caption?.trim() || null,
       file: {
-        name: file.originalname, // original filename for display
+        name: file.originalname,
         mimetype: saved.mimetype,
         category,
         size: saved.size,
-        url: saved.url, // e.g. /uploads/images/abc.webp  — NOT base64
+        url: saved.url,
       },
       status: "sent",
       isRead: false,
@@ -193,15 +203,30 @@ async function uploadFileMessage(req, res) {
 
     db.messages.push(msg);
     writeDB(db);
+
     if (_io) {
-      if (isGroup) {
+      if (isGroup && group?.isAnonymous) {
+        const senderPayload = sanitizeGroupMessage(msg, currentUserId, group);
+        const othersPayload = sanitizeGroupMessage(msg, "__other__", group);
+        _io.to(currentUserId).emit("new_group_message", senderPayload);
+        _io
+          .to(`group:${groupId}`)
+          .except(currentUserId)
+          .emit("new_group_message", othersPayload);
+        return res.status(201).json({ data: senderPayload });
+      } else if (isGroup) {
         _io.to(`group:${groupId}`).emit("new_group_message", msg);
       } else {
         _io.to(receiverId).emit("new_message", msg);
       }
     }
 
-    return res.status(201).json({ data: msg });
+    return res.status(201).json({
+      data:
+        isGroup && group?.isAnonymous
+          ? sanitizeGroupMessage(msg, currentUserId, group)
+          : msg,
+    });
   } catch (error) {
     console.error("[uploadFileMessage]", error);
     return res.status(500).json({ error: "Failed to process file" });

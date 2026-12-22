@@ -3,18 +3,14 @@ import { Dropdown, Modal, Spin, message as antMsg } from "antd";
 import {
   DeleteOutlined,
   CheckOutlined,
-  CheckCircleOutlined,
   FilePdfOutlined,
   FileZipOutlined,
   FileTextOutlined,
   FileOutlined,
   DownloadOutlined,
-  CheckCircleTwoTone,
 } from "@ant-design/icons";
 import { api } from "../../../../api";
 import { features } from "../../../../utils/features";
-// import { features } from "../../../utils/features.js";
-// import { api } from "../../../api.js";
 
 const isOnlyEmoji = (text) => {
   if (!text) return false;
@@ -43,8 +39,6 @@ const formatSize = (bytes) => {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
-
-/* ─── inline markdown ────────────────────────────────────────────── */
 
 const formatInline = (text) => {
   const parts = [];
@@ -153,8 +147,6 @@ const renderMarkdown = (text) => {
   });
 };
 
-/* ─── sub-components ─────────────────────────────────────────────── */
-
 const ImageBubble = ({ url, name, text }) => {
   const [loaded, setLoaded] = useState(true);
   const gif = isGif(url);
@@ -261,16 +253,6 @@ const FileBubble = ({ url, name, size, text, isMine }) => {
             minWidth: 180,
             maxWidth: 260,
           }}
-          onMouseEnter={(e) =>
-            (e.currentTarget.style.background = isMine
-              ? "rgba(255,255,255,0.18)"
-              : "rgba(255,255,255,0.1)")
-          }
-          onMouseLeave={(e) =>
-            (e.currentTarget.style.background = isMine
-              ? "rgba(255,255,255,0.12)"
-              : "rgba(255,255,255,0.06)")
-          }
         >
           <span
             style={{
@@ -311,7 +293,6 @@ const FileBubble = ({ url, name, size, text, isMine }) => {
             style={{
               opacity: 0.8,
               fontSize: 15,
-              // fontWeight: "800",
               color: isMine ? "black" : "#4790fd",
             }}
           />
@@ -323,8 +304,6 @@ const FileBubble = ({ url, name, size, text, isMine }) => {
     </div>
   );
 };
-
-/* ─── seen tick ──────────────────────────────────────────────────── */
 
 const SeenIcon = ({ status }) => {
   if (status === "seen")
@@ -353,18 +332,16 @@ const SeenIcon = ({ status }) => {
   );
 };
 
-/* ─── main component ─────────────────────────────────────────────── */
-
 export default function MessageBubble({
   message,
   isMine,
   onDeleted,
   isGroup,
+  isAnonymous = false,
   groupMembers,
 }) {
   const [deleting, setDeleting] = useState(false);
 
-  /* deleted state */
   if (message.deletedFor === "everyone") {
     return (
       <div
@@ -393,7 +370,6 @@ export default function MessageBubble({
     );
   }
 
-  /* delete handler */
   const handleDelete = (deleteFor) => {
     Modal.confirm({
       title:
@@ -435,14 +411,16 @@ export default function MessageBubble({
       onClick: () => handleDelete("everyone"),
     });
 
-  /* sender label in groups */
-  const senderName =
-    isGroup && !isMine
+  // Sender label: in anonymous groups always show alias (e.g., ann_01)
+  const senderName = isAnonymous
+    ? isMine
+      ? `${message.anonymousAlias || "ann_??"} (you)`
+      : message.anonymousAlias || "ann_??"
+    : isGroup && !isMine
       ? groupMembers?.find((m) => m.id === message.senderId)?.username ||
         "Unknown"
       : null;
 
-  /* ── content renderer ── */
   const renderContent = () => {
     const { file, text } = message;
 
@@ -464,7 +442,6 @@ export default function MessageBubble({
       );
     }
 
-    /* pure emoji */
     if (isOnlyEmoji(text)) {
       return (
         <div
@@ -485,10 +462,8 @@ export default function MessageBubble({
   };
 
   const emojiOnly = !message.file && isOnlyEmoji(message.text);
+  const avatarChar = isAnonymous ? "🕵️" : senderName?.[0]?.toUpperCase();
 
-  const avatarChar = senderName?.[0]?.toUpperCase();
-
-  /* ── bubble ── */
   const bubble = (
     <div
       style={{
@@ -499,29 +474,30 @@ export default function MessageBubble({
         flexDirection: isMine ? "row-reverse" : "row",
       }}
     >
-      {/* avatar placeholder for non-mine group messages */}
+      {/* Hacker/mask avatar for anonymous group messages, initial avatar for normal groups */}
       {isGroup && !isMine && (
-        <>
-          <div
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: "50%",
-              background: "var(--brand-gradient)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: 12,
-              fontWeight: 700,
-              color: "#fff",
-              flexShrink: 0,
-              boxShadow: "0 2px 8px rgba(102,126,234,0.35)",
-              marginBottom: 2,
-            }}
-          >
-            {avatarChar}
-          </div>
-        </>
+        <div
+          style={{
+            width: 30,
+            height: 30,
+            borderRadius: "50%",
+            background: isAnonymous ? "#020617" : "var(--brand-gradient)",
+            border: isAnonymous ? "1.5px solid #22c55e" : "none",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: isAnonymous ? 15 : 12,
+            fontWeight: 700,
+            color: isAnonymous ? "#4ade80" : "#fff",
+            flexShrink: 0,
+            boxShadow: isAnonymous
+              ? "0 0 10px rgba(34,197,94,0.3)"
+              : "0 2px 8px rgba(102,126,234,0.35)",
+            marginBottom: 2,
+          }}
+        >
+          {avatarChar}
+        </div>
       )}
 
       <div
@@ -537,38 +513,51 @@ export default function MessageBubble({
             style={{
               fontSize: 10,
               fontWeight: 700,
-              color: "var(--accent-light)",
+              color: isAnonymous ? "#4ade80" : "var(--accent-light)",
               paddingLeft: isMine ? 0 : 4,
-              letterSpacing: 0.3,
-              textTransform: "uppercase",
+              paddingRight: isMine ? 4 : 0,
+              letterSpacing: 0.4,
+              fontFamily: isAnonymous
+                ? "'JetBrains Mono', monospace"
+                : undefined,
+              textTransform: isAnonymous ? "none" : "uppercase",
             }}
           >
             {senderName}
           </div>
         )}
 
-        {/* the bubble itself */}
         <div
           style={{
             padding: emojiOnly ? "0" : "10px 14px",
             borderRadius: isMine ? "18px 18px 5px 18px" : "18px 18px 18px 5px",
             background: emojiOnly
               ? "transparent"
-              : isMine
-                ? "var(--brand-gradient)"
-                : "rgba(255,255,255,0.07)",
+              : isAnonymous
+                ? isMine
+                  ? "linear-gradient(135deg, #064e3b 0%, #065f46 100%)"
+                  : "#0b1120"
+                : isMine
+                  ? "var(--brand-gradient)"
+                  : "rgba(255,255,255,0.07)",
             backdropFilter: emojiOnly ? "none" : "blur(8px)",
             border: emojiOnly
               ? "none"
-              : isMine
-                ? "1px solid rgba(255,255,255,0.12)"
-                : "1px solid rgba(255,255,255,0.07)",
+              : isAnonymous
+                ? isMine
+                  ? "1px solid rgba(74, 222, 128, 0.35)"
+                  : "1px solid rgba(34, 197, 94, 0.2)"
+                : isMine
+                  ? "1px solid rgba(255,255,255,0.12)"
+                  : "1px solid rgba(255,255,255,0.07)",
             color: "var(--text-white)",
             fontSize: 13,
             boxShadow: emojiOnly
               ? "none"
               : isMine
-                ? "0 4px 20px rgba(102,126,234,0.3)"
+                ? isAnonymous
+                  ? "0 4px 16px rgba(16, 185, 129, 0.2)"
+                  : "0 4px 20px rgba(102,126,234,0.3)"
                 : "0 2px 12px rgba(0,0,0,0.3)",
             opacity: deleting ? 0.4 : 1,
             transition: "opacity 0.2s",
@@ -578,7 +567,6 @@ export default function MessageBubble({
         >
           {renderContent()}
 
-          {/* timestamp + seen */}
           {!emojiOnly && (
             <div
               style={{
@@ -610,7 +598,6 @@ export default function MessageBubble({
           )}
         </div>
 
-        {/* timestamp outside for emoji bubbles */}
         {emojiOnly && (
           <div
             style={{

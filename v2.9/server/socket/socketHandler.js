@@ -1,7 +1,12 @@
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const { readDB, writeDB } = require("../models/db");
-const { isGroupMember, canAccessGroup } = require("../utils/groupUtils");
+const {
+  isGroupMember,
+  canAccessGroup,
+  getOrCreateAnonymousAlias,
+  sanitizeGroupMessage,
+} = require("../utils/groupUtils");
 
 // userId -> Set(socketIds)
 const onlineUsers = {};
@@ -36,15 +41,12 @@ function socketHandler(io) {
     const currentUserId = socket.user.userId;
     console.log("🟢 Connected:", socket.id, "| User:", currentUserId);
 
-    // Track socket
     if (!onlineUsers[currentUserId]) onlineUsers[currentUserId] = new Set();
     onlineUsers[currentUserId].add(socket.id);
     socketToUserMap[socket.id] = currentUserId;
 
-    // Personal room
     socket.join(currentUserId);
 
-    // Auto-join all group rooms this user belongs to AND all public group rooms
     const db = readDB();
     const memberGroupIds = new Set(
       db.groupMembers
@@ -57,7 +59,6 @@ function socketHandler(io) {
       }
     });
 
-    // Update online status
     const user = db.users.find((u) => u.id === currentUserId);
     if (user) {
       user.isOnline = true;
@@ -71,13 +72,10 @@ function socketHandler(io) {
       try {
         if (!text?.trim())
           return callback?.({ ok: false, error: "Message required" });
-        // if (text.length > 2000)
-        //   return callback?.({ ok: false, error: 'Message too long (max 2000 chars)' });
         if (!receiverId)
           return callback?.({ ok: false, error: "receiverId required" });
 
         const db = readDB();
-
         const chatId = [currentUserId, receiverId].sort().join("_");
         const status = onlineUsers[receiverId] ? "delivered" : "sent";
 
@@ -102,7 +100,6 @@ function socketHandler(io) {
         db.messages.push(msg);
         writeDB(db);
 
-        // Emit to both parties
         io.to(currentUserId).emit("new_message", msg);
         io.to(receiverId).emit("new_message", msg);
 
@@ -131,9 +128,17 @@ function socketHandler(io) {
         }
 
         const db = readDB();
+        const group = db.groups.find((g) => g.id === groupId);
 
-        // Auto-enroll user into public group on first message if not yet a member
-        if (!isGroupMember(groupId, currentUserId)) {
+        let anonymousAlias = null;
+        if (group?.isAnonymous) {
+          anonymousAlias = getOrCreateAnonymousAlias(
+            groupId,
+            currentUserId,
+            db,
+          );
+          socket.join(`group:${groupId}`);
+        } else if (!isGroupMember(groupId, currentUserId)) {
           db.groupMembers.push({
             id: crypto.randomUUID(),
             groupId,
@@ -151,6 +156,7 @@ function socketHandler(io) {
           senderId: currentUserId,
           receiverId: null,
           groupId,
+          anonymousAlias,
           text: text.trim(),
           file: null,
           status: "sent",
@@ -166,9 +172,21 @@ function socketHandler(io) {
         db.messages.push(msg);
         writeDB(db);
 
-        // Broadcast to all members in group room
-        io.to(`group:${groupId}`).emit("new_group_message", msg);
+        if (group?.isAnonymous) {
+          const senderPayload = sanitizeGroupMessage(msg, currentUserId, group);
+          const othersPayload = sanitizeGroupMessage(msg, "__other__", group);
 
+          // Sender sees isMine: true (even across multiple tabs)
+          io.to(currentUserId).emit("new_group_message", senderPayload);
+          // Everyone else in the group sees senderId: null, isMine: false
+          io.to(`group:${groupId}`)
+            .except(currentUserId)
+            .emit("new_group_message", othersPayload);
+
+          return callback?.({ ok: true, data: senderPayload });
+        }
+
+        io.to(`group:${groupId}`).emit("new_group_message", msg);
         callback?.({ ok: true, data: msg });
       } catch (error) {
         console.error("[send_group_message]", error);
@@ -207,6 +225,24 @@ function socketHandler(io) {
         const updated = db.messages[msgIdx];
 
         if (msg.chatType === "group") {
+          const group = db.groups.find((g) => g.id === msg.groupId);
+          if (group?.isAnonymous) {
+            const senderPayload = sanitizeGroupMessage(
+              updated,
+              currentUserId,
+              group,
+            );
+            const othersPayload = sanitizeGroupMessage(
+              updated,
+              "__other__",
+              group,
+            );
+            io.to(currentUserId).emit("message_edited", senderPayload);
+            io.to(`group:${msg.groupId}`)
+              .except(currentUserId)
+              .emit("message_edited", othersPayload);
+            return callback?.({ ok: true, data: senderPayload });
+          }
           io.to(`group:${msg.groupId}`).emit("message_edited", updated);
         } else {
           io.to(currentUserId).emit("message_edited", updated);
@@ -261,7 +297,6 @@ function socketHandler(io) {
             });
           }
         } else {
-          // Delete for self only
           const deletedForUsers = msg.deletedForUsers || [];
           if (!deletedForUsers.includes(currentUserId))
             deletedForUsers.push(currentUserId);
@@ -306,9 +341,13 @@ function socketHandler(io) {
     // ─── Typing indicators ────────────────────────────────────────────────────
     socket.on("typing_start", ({ receiverId, groupId }) => {
       if (groupId) {
-        socket
-          .to(`group:${groupId}`)
-          .emit("typing_start", { userId: currentUserId, groupId });
+        const db = readDB();
+        const group = db.groups.find((g) => g.id === groupId);
+        socket.to(`group:${groupId}`).emit("typing_start", {
+          userId: group?.isAnonymous ? null : currentUserId,
+          groupId,
+          isAnonymous: Boolean(group?.isAnonymous),
+        });
       } else if (receiverId) {
         io.to(receiverId).emit("typing_start", { userId: currentUserId });
       }
@@ -316,20 +355,19 @@ function socketHandler(io) {
 
     socket.on("typing_stop", ({ receiverId, groupId }) => {
       if (groupId) {
-        socket
-          .to(`group:${groupId}`)
-          .emit("typing_stop", { userId: currentUserId, groupId });
+        const db = readDB();
+        const group = db.groups.find((g) => g.id === groupId);
+        socket.to(`group:${groupId}`).emit("typing_stop", {
+          userId: group?.isAnonymous ? null : currentUserId,
+          groupId,
+          isAnonymous: Boolean(group?.isAnonymous),
+        });
       } else if (receiverId) {
         io.to(receiverId).emit("typing_stop", { userId: currentUserId });
       }
     });
-    // ─────────────────────────────────────────────────────────────────────────────
-    // STATUS SOCKET EVENTS
-    // Drop these handlers inside the   io.on('connection', (socket) => { ... })
-    // block in your existing socketHandler.js, alongside the other socket.on(...)
-    // calls.  No other changes to socketHandler.js are needed.
-    // ─────────────────────────────────────────────────────────────────────────────
 
+    // ─── Status events ────────────────────────────────────────────────────────
     const STATUS_EXPIRY_HOURS = parseInt(process.env.STATUS_EXPIRY_HOURS) || 24;
 
     function isExpired(createdAt) {
@@ -339,9 +377,6 @@ function socketHandler(io) {
       );
     }
 
-    // ─── Paste these inside io.on('connection', (socket) => { ... }) ──────────────
-
-    // Broadcast a new status to all contacts of the poster
     socket.on("status_posted", ({ statusId }) => {
       try {
         const db = readDB();
@@ -351,8 +386,6 @@ function socketHandler(io) {
         if (!status || isExpired(status.createdAt)) return;
 
         const poster = db.users.find((u) => u.id === currentUserId);
-
-        // Find everyone who has chatted with this user
         const contactIds = new Set();
         (db.messages || []).forEach((m) => {
           if (m.chatType !== "direct") return;
@@ -360,7 +393,6 @@ function socketHandler(io) {
           if (m.receiverId === currentUserId) contactIds.add(m.senderId);
         });
 
-        // Emit to each contact's personal room
         contactIds.forEach((contactId) => {
           io.to(contactId).emit("new_status", {
             status,
@@ -379,7 +411,6 @@ function socketHandler(io) {
       }
     });
 
-    // Notify status owner in real-time when someone views their status
     socket.on("status_viewed", ({ statusId }) => {
       try {
         const db = readDB();
@@ -390,7 +421,7 @@ function socketHandler(io) {
 
         const status = db.statuses[idx];
         if (isExpired(status.createdAt)) return;
-        if (status.userId === currentUserId) return; // owner viewing own — ignore
+        if (status.userId === currentUserId) return;
 
         const alreadyViewed = status.viewers.some(
           (v) => v.userId === currentUserId,
@@ -405,7 +436,6 @@ function socketHandler(io) {
 
         const viewer = db.users.find((u) => u.id === currentUserId);
 
-        // Notify the status owner
         io.to(status.userId).emit("status_seen", {
           statusId,
           viewer: viewer
@@ -422,7 +452,6 @@ function socketHandler(io) {
       }
     });
 
-    // Notify contacts when a status is deleted
     socket.on("status_deleted", ({ statusId }) => {
       try {
         const db = readDB();
@@ -432,9 +461,8 @@ function socketHandler(io) {
         if (idx === -1) return;
 
         const status = db.statuses[idx];
-        if (status.userId !== currentUserId) return; // only owner can delete
+        if (status.userId !== currentUserId) return;
 
-        // Find contacts to notify
         const contactIds = new Set();
         (db.messages || []).forEach((m) => {
           if (m.chatType !== "direct") return;
@@ -452,14 +480,13 @@ function socketHandler(io) {
         console.error("[status_deleted]", err);
       }
     });
-    // ─── Group events (join/leave notifications via socket) ───────────────────
+
     socket.on("join_group_room", ({ groupId }) => {
       if (canAccessGroup(groupId, currentUserId)) {
         socket.join(`group:${groupId}`);
       }
     });
 
-    // ─── Disconnect ───────────────────────────────────────────────────────────
     socket.on("disconnect", () => {
       const userId = socketToUserMap[socket.id];
       console.log("🔴 Disconnected:", socket.id);

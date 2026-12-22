@@ -13,6 +13,7 @@ import {
   DeleteOutlined,
   CrownOutlined,
   SearchOutlined,
+  EyeInvisibleOutlined,
 } from "@ant-design/icons";
 import { api } from "../../../../api";
 
@@ -26,13 +27,14 @@ export default function GroupMembersModal({
   const [searchQ, setSearchQ] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
-  const [loadingId, setLoadingId] = useState(null); // tracks which user action is in progress
+  const [loadingId, setLoadingId] = useState(null);
   const searchTimer = React.useRef(null);
 
   if (!group) return null;
 
+  const isAnonymous = Boolean(group.isAnonymous);
   const myRole = group.members?.find((m) => m.id === currentUserId)?.role;
-  const isAdmin = myRole === "admin" || myRole === "owner";
+  const isAdmin = !isAnonymous && (myRole === "admin" || myRole === "owner");
 
   const handleSearch = (val) => {
     setSearchQ(val);
@@ -45,7 +47,6 @@ export default function GroupMembersModal({
     searchTimer.current = setTimeout(async () => {
       try {
         const { data } = await api.get(`/users/search?q=${val}`);
-        // Filter out already-members
         const memberIds = group.members.map((m) => m.id);
         setSearchResults(
           (data.data || []).filter((u) => !memberIds.includes(u.id))
@@ -105,6 +106,7 @@ export default function GroupMembersModal({
   };
 
   const roleBadge = (role) => {
+    if (isAnonymous) return null; // Don't leak who owns/admins an anonymous group
     if (role === "owner")
       return (
         <Tag color="gold" style={{ fontSize: 10 }}>
@@ -122,7 +124,12 @@ export default function GroupMembersModal({
 
   return (
     <Modal
-      title={<span style={{ color: "#fff" }}>👥 {group.name} — Members</span>}
+      title={
+        <span style={{ color: "#fff" }}>
+          {isAnonymous ? "🕵️" : "👥"} {group.name} —{" "}
+          {isAnonymous ? "Hidden Aliases" : "Members"}
+        </span>
+      }
       open={open}
       onCancel={onClose}
       footer={null}
@@ -133,7 +140,6 @@ export default function GroupMembersModal({
       }}
       className="icon_color_light"
     >
-      {/* Add member search — admin/owner only */}
       {isAdmin && (
         <div style={{ marginBottom: 16 }}>
           <Input
@@ -194,10 +200,27 @@ export default function GroupMembersModal({
         </div>
       )}
 
-      {/* Current members */}
+      {isAnonymous && (
+        <div
+          style={{
+            marginBottom: 12,
+            padding: "8px 12px",
+            borderRadius: 8,
+            background: "rgba(34, 197, 94, 0.08)",
+            border: "1px solid rgba(34, 197, 94, 0.25)",
+            color: "#86efac",
+            fontSize: 12,
+          }}
+        >
+          All real names, roles, and online statuses are hidden in this group.
+        </div>
+      )}
+
       <div style={{ color: "#666", fontSize: 11, marginBottom: 8 }}>
-        {group.members?.length || 0} members
+        {group.members?.length || 0}{" "}
+        {isAnonymous ? "anonymous aliases" : "members"}
       </div>
+
       {(group.members || []).map((m) => (
         <div
           key={m.id}
@@ -210,21 +233,35 @@ export default function GroupMembersModal({
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Avatar size="small" style={{ background: "#667eea" }}>
-              {m.username[0].toUpperCase()}
+            <Avatar
+              size="small"
+              style={{
+                background: isAnonymous ? "#020617" : "#667eea",
+                border: isAnonymous ? "1px solid #22c55e" : "none",
+                color: isAnonymous ? "#4ade80" : "#fff",
+              }}
+              icon={isAnonymous ? <EyeInvisibleOutlined /> : undefined}
+            >
+              {!isAnonymous && m.username[0].toUpperCase()}
             </Avatar>
             <span
               style={{
-                color: m.id === currentUserId ? "#a78bfa" : "#fff",
+                color: isAnonymous
+                  ? "#4ade80"
+                  : m.id === currentUserId
+                    ? "#a78bfa"
+                    : "#fff",
                 fontSize: 13,
+                fontFamily: isAnonymous
+                  ? "'JetBrains Mono', monospace"
+                  : undefined,
               }}
             >
-              {m.username} {m.id === currentUserId && "(you)"}
+              {m.username} {!isAnonymous && m.id === currentUserId && "(you)"}
             </span>
             {roleBadge(m.role)}
           </div>
 
-          {/* Actions: only admins/owners can act, cannot act on owner */}
           {isAdmin && m.id !== currentUserId && m.role !== "owner" && (
             <div style={{ display: "flex", gap: 6 }}>
               {myRole === "owner" && m.role !== "admin" && (
@@ -252,8 +289,7 @@ export default function GroupMembersModal({
             </div>
           )}
 
-          {/* Self leave */}
-          {m.id === currentUserId && m.role !== "owner" && (
+          {!isAnonymous && m.id === currentUserId && m.role !== "owner" && (
             <Button
               size="small"
               danger

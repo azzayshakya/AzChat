@@ -5,6 +5,8 @@ const {
   isGroupMember,
   canAccessGroup,
   isGroupAdmin,
+  getNextAnonymousAlias,
+  sanitizeGroupMessage,
 } = require("../utils/groupUtils");
 
 const ALLOWED_GROUP_TYPES = ["general", "public"];
@@ -14,7 +16,7 @@ const PUBLIC_CREATOR_ROLES = ["admin", "developer"];
 function createGroup(req, res) {
   const currentUserId = req.user.userId;
   const userRole = req.user.role;
-  const { name, description, type } = req.body;
+  const { name, description, type, isAnonymous } = req.body;
 
   if (!name || name.trim().length < 2) {
     return res
@@ -42,12 +44,14 @@ function createGroup(req, res) {
   }
 
   const db = readDB();
+  const anonymousFlag = Boolean(isAnonymous);
 
   const group = {
     id: crypto.randomUUID(),
     name: name.trim(),
     description: description?.trim() || "",
     type: groupType,
+    isAnonymous: anonymousFlag,
     ownerId: currentUserId,
     createdAt: new Date().toISOString(),
   };
@@ -58,6 +62,7 @@ function createGroup(req, res) {
     groupId: group.id,
     userId: currentUserId,
     role: "owner",
+    anonymousAlias: anonymousFlag ? "ann_01" : null,
     joinedAt: new Date().toISOString(),
   };
 
@@ -97,7 +102,9 @@ function getMyGroups(req, res) {
         )
         .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
-      const lastMessage = messages[0] || null;
+      const lastMessage = messages[0]
+        ? sanitizeGroupMessage(messages[0], currentUserId, g)
+        : null;
 
       return {
         ...group,
@@ -155,6 +162,9 @@ function joinGroup(req, res) {
       groupId,
       userId: currentUserId,
       role: "member",
+      anonymousAlias: group.isAnonymous
+        ? getNextAnonymousAlias(db, groupId)
+        : null,
       joinedAt: new Date().toISOString(),
     });
     writeDB(db);
@@ -168,7 +178,7 @@ function updateGroup(req, res) {
   const currentUserId = req.user.userId;
   const userRole = req.user.role;
   const { groupId } = req.params;
-  const { name, description, type } = req.body;
+  const { name, description, type, isAnonymous } = req.body;
 
   if (!isGroupAdmin(groupId, currentUserId) && userRole !== "admin") {
     return res
@@ -198,6 +208,19 @@ function updateGroup(req, res) {
     }
     db.groups[groupIndex].type = nextType;
   }
+  if (isAnonymous !== undefined) {
+    const nextAnon = Boolean(isAnonymous);
+    db.groups[groupIndex].isAnonymous = nextAnon;
+
+    // Assign aliases to existing members if turning anonymous mode ON
+    if (nextAnon) {
+      db.groupMembers
+        .filter((gm) => gm.groupId === groupId && !gm.anonymousAlias)
+        .forEach((gm) => {
+          gm.anonymousAlias = getNextAnonymousAlias(db, groupId);
+        });
+    }
+  }
 
   writeDB(db);
   return res.json({ data: getGroupWithMembers(groupId) });
@@ -216,6 +239,8 @@ function addMember(req, res) {
   if (!userId) return res.status(400).json({ error: "userId is required" });
 
   const db = readDB();
+  const group = db.groups.find((g) => g.id === groupId);
+  if (!group) return res.status(404).json({ error: "Group not found" });
 
   const userExists = db.users.find((u) => u.id === userId);
   if (!userExists) return res.status(404).json({ error: "User not found" });
@@ -229,6 +254,9 @@ function addMember(req, res) {
     groupId,
     userId,
     role: "member",
+    anonymousAlias: group.isAnonymous
+      ? getNextAnonymousAlias(db, groupId)
+      : null,
     joinedAt: new Date().toISOString(),
   };
 
@@ -247,7 +275,6 @@ function removeMember(req, res) {
   const group = db.groups.find((g) => g.id === groupId);
   if (!group) return res.status(404).json({ error: "Group not found" });
 
-  // Can remove self (leave group) OR admin can remove others
   const isSelf = currentUserId === userId;
   if (!isSelf && !isGroupAdmin(groupId, currentUserId)) {
     return res
@@ -255,7 +282,6 @@ function removeMember(req, res) {
       .json({ error: "Only group admins can remove members" });
   }
 
-  // Owner cannot be removed (must transfer ownership first)
   const targetMember = db.groupMembers.find(
     (gm) => gm.groupId === groupId && gm.userId === userId,
   );
@@ -269,15 +295,12 @@ function removeMember(req, res) {
     (gm) => !(gm.groupId === groupId && gm.userId === userId),
   );
 
-  // If owner leaves, delete the group or promote next admin
   if (isSelf && targetMember.role === "owner") {
     const remaining = db.groupMembers.filter((gm) => gm.groupId === groupId);
     if (remaining.length === 0) {
-      // No members left - delete group
       db.groups = db.groups.filter((g) => g.id !== groupId);
       db.messages = db.messages.filter((m) => m.chatId !== groupId);
     } else {
-      // Promote oldest member to owner
       const newOwner = remaining.sort(
         (a, b) => new Date(a.joinedAt) - new Date(b.joinedAt),
       )[0];
@@ -303,7 +326,6 @@ function promoteMember(req, res) {
   const group = db.groups.find((g) => g.id === groupId);
   if (!group) return res.status(404).json({ error: "Group not found" });
 
-  // Only owner can promote
   const currentMember = db.groupMembers.find(
     (gm) => gm.groupId === groupId && gm.userId === currentUserId,
   );

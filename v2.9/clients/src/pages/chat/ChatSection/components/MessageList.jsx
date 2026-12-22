@@ -4,7 +4,6 @@ import UnreadDivider from "../../../../components/UnreadDivider.jsx";
 import DateDividerForChat from "../../../../components/DateDividerForChat.jsx";
 import MessageBubble from "../../MessageInput/components/MessageBubble.jsx";
 import { isNewDayMsg } from "../utils/isNewDayMsg.js";
-// import MessageBubble from "../inputComponents/MessageBubble.jsx";
 
 export default function MessageList({
   messages,
@@ -13,6 +12,7 @@ export default function MessageList({
   firstUnreadIndex,
   onMessageDeleted,
   isGroup,
+  isAnonymous = false,
   groupMembers,
 }) {
   const bottomRef = useRef(null);
@@ -20,6 +20,7 @@ export default function MessageList({
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
   if (loadingMsgs) {
     return (
       <div
@@ -46,9 +47,11 @@ export default function MessageList({
           color: "var(--text-highlight)",
         }}
       >
-        {isGroup
-          ? "No messages yet. Start the conversation! 👋"
-          : "No messages yet. Say hello! 👋"}
+        {isAnonymous
+          ? "No anonymous thoughts yet. Share freely 🕵️"
+          : isGroup
+            ? "No messages yet. Start the conversation! 👋"
+            : "No messages yet. Say hello! 👋"}
       </div>
     );
   }
@@ -66,6 +69,10 @@ export default function MessageList({
     >
       {messages.map((msg, index) => {
         const showDateDivider = isNewDayMsg(msg, messages[index - 1]);
+        const isMine =
+          typeof msg.isMine === "boolean"
+            ? msg.isMine
+            : msg.senderId === currentUserId;
 
         return (
           <React.Fragment key={msg.id}>
@@ -77,9 +84,10 @@ export default function MessageList({
 
             <MessageBubble
               message={msg}
-              isMine={msg.senderId === currentUserId}
+              isMine={isMine}
               onDeleted={onMessageDeleted}
               isGroup={isGroup}
+              isAnonymous={isAnonymous}
               groupMembers={groupMembers}
             />
           </React.Fragment>

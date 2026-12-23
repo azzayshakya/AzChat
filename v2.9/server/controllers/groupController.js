@@ -51,6 +51,7 @@ function createGroup(req, res) {
     name: name.trim(),
     description: description?.trim() || "",
     type: groupType,
+    status: "active",
     isAnonymous: anonymousFlag,
     ownerId: currentUserId,
     createdAt: new Date().toISOString(),
@@ -85,7 +86,9 @@ function getMyGroups(req, res) {
   );
 
   const visibleGroups = db.groups.filter(
-    (g) => memberGroupIds.has(g.id) || (g.type || "general") === "public",
+    (g) =>
+      g.status !== "blocked" &&
+      (memberGroupIds.has(g.id) || (g.type || "general") === "public"),
   );
 
   const groups = visibleGroups
@@ -125,7 +128,9 @@ function getGroup(req, res) {
   const { groupId } = req.params;
 
   const group = getGroupWithMembers(groupId);
-  if (!group) return res.status(404).json({ error: "Group not found" });
+  if (!group || group.status === "blocked") {
+    return res.status(404).json({ error: "Group not found" });
+  }
 
   if (!canAccessGroup(groupId, currentUserId)) {
     return res
@@ -149,6 +154,12 @@ function joinGroup(req, res) {
   const db = readDB();
   const group = db.groups.find((g) => g.id === groupId);
   if (!group) return res.status(404).json({ error: "Group not found" });
+
+  if (group.status === "blocked") {
+    return res
+      .status(403)
+      .json({ error: "This group has been blocked by admin" });
+  }
 
   if ((group.type || "general") !== "public") {
     return res

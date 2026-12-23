@@ -1,6 +1,8 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { api } from "../../../api";
 import { theme } from "../../../theme";
+
+const GROUP_TYPES = ["public", "private", "announcement"];
 
 const STATUS_META = {
   active: {
@@ -20,9 +22,20 @@ const STATUS_META = {
   },
 };
 
+function formatDate(iso) {
+  if (!iso) return "N/A";
+  return new Date(iso).toLocaleString([], {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default function GroupDetailModal({
   group,
-  onlineIds,
+  onlineIds = [],
   onClose,
   onGroupUpdated,
   showToast,
@@ -30,6 +43,14 @@ export default function GroupDetailModal({
   const [type, setType] = useState(group?.type || "public");
   const [status, setStatus] = useState(group?.status || "active");
   const [saving, setSaving] = useState(false);
+
+  // Sync local state whenever a different group is opened
+  useEffect(() => {
+    if (group) {
+      setType(group.type || "public");
+      setStatus(group.status || "active");
+    }
+  }, [group]);
 
   if (!group) return null;
 
@@ -51,16 +72,7 @@ export default function GroupDetailModal({
     }
   };
 
-  const formatDate = (iso) =>
-    iso
-      ? new Date(iso).toLocaleString([], {
-          year: "numeric",
-          month: "short",
-          day: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      : "N/A";
+  const members = group.members || [];
 
   return (
     <div
@@ -116,6 +128,7 @@ export default function GroupDetailModal({
               {formatDate(group.lastActive)}
             </div>
           </div>
+
           <button
             onClick={onClose}
             style={{
@@ -143,7 +156,7 @@ export default function GroupDetailModal({
             Group Type
           </div>
           <div style={{ display: "flex", gap: 8 }}>
-            {["public", "private", "announcement"].map((t) => {
+            {GROUP_TYPES.map((t) => {
               const active = type === t;
               return (
                 <button
@@ -160,7 +173,8 @@ export default function GroupDetailModal({
                     fontWeight: active ? 700 : 500,
                     fontSize: 12,
                     textTransform: "capitalize",
-                    cursor: "pointer",
+                    cursor: saving ? "not-allowed" : "pointer",
+                    opacity: saving ? 0.7 : 1,
                   }}
                 >
                   {t}
@@ -199,7 +213,8 @@ export default function GroupDetailModal({
                     color: active ? meta.color : theme.textSecondary,
                     fontWeight: 700,
                     fontSize: 12,
-                    cursor: "pointer",
+                    cursor: saving ? "not-allowed" : "pointer",
+                    opacity: saving ? 0.7 : 1,
                   }}
                 >
                   {meta.label}
@@ -231,12 +246,14 @@ export default function GroupDetailModal({
               marginBottom: 8,
             }}
           >
-            Group Members ({group.members?.length || 0})
+            Group Members ({members.length})
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {(group.members || []).map((m) => {
+            {members.map((m) => {
               const online = onlineIds.includes(m.id);
+              const isOwner = m.role === "owner";
+
               return (
                 <div
                   key={m.id}
@@ -279,14 +296,10 @@ export default function GroupDetailModal({
 
                   <span
                     style={{
-                      background:
-                        m.role === "owner"
-                          ? `${theme.primary}22`
-                          : theme.bgHover,
-                      color:
-                        m.role === "owner"
-                          ? theme.primaryLighter
-                          : theme.textMuted,
+                      background: isOwner
+                        ? `${theme.primary}22`
+                        : theme.bgHover,
+                      color: isOwner ? theme.primaryLighter : theme.textMuted,
                       border: `1px solid ${theme.border}`,
                       borderRadius: 6,
                       padding: "2px 8px",

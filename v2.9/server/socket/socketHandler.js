@@ -54,7 +54,10 @@ function socketHandler(io) {
         .map((gm) => gm.groupId),
     );
     (db.groups || []).forEach((g) => {
-      if (memberGroupIds.has(g.id) || (g.type || "general") === "public") {
+      if (
+        g.status !== "blocked" &&
+        (memberGroupIds.has(g.id) || (g.type || "general") === "public")
+      ) {
         socket.join(`group:${g.id}`);
       }
     });
@@ -129,6 +132,21 @@ function socketHandler(io) {
 
         const db = readDB();
         const group = db.groups.find((g) => g.id === groupId);
+
+        if (!group || group.status === "blocked") {
+          return callback?.({
+            ok: false,
+            error: "This group has been blocked by an admin",
+          });
+        }
+
+        if (group.status === "restricted") {
+          return callback?.({
+            ok: false,
+            error:
+              "This group is currently restricted by an admin. You cannot send messages.",
+          });
+        }
 
         let anonymousAlias = null;
         if (group?.isAnonymous) {

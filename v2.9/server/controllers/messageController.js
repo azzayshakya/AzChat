@@ -50,6 +50,9 @@ function getGroupMessages(req, res) {
   }
 
   const group = db.groups.find((g) => g.id === groupId);
+  if (!group || group.status === "blocked") {
+    return res.status(403).json({ error: "This group is blocked by admin" });
+  }
 
   const msgs = db.messages
     .filter(
@@ -151,9 +154,6 @@ async function uploadFileMessage(req, res) {
         .json({ error: "You are not a member of this group" });
     }
 
-    const saved = await saveFileToDisk(file);
-    const category = getFileCategory(saved.mimetype);
-
     const isGroup = !!groupId;
     const chatId = isGroup
       ? groupId
@@ -161,6 +161,19 @@ async function uploadFileMessage(req, res) {
 
     const db = readDB();
     const group = isGroup ? db.groups.find((g) => g.id === groupId) : null;
+
+    if (isGroup && (!group || group.status === "blocked")) {
+      return res.status(403).json({ error: "This group is blocked by admin" });
+    }
+    if (isGroup && group.status === "restricted") {
+      return res.status(403).json({
+        error:
+          "This group is currently restricted by an admin. You cannot send messages.",
+      });
+    }
+
+    const saved = await saveFileToDisk(file);
+    const category = getFileCategory(saved.mimetype);
 
     let anonymousAlias = null;
     if (isGroup && group?.isAnonymous) {

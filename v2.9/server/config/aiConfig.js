@@ -14,9 +14,10 @@ const CURATED_MODELS = [
     recommendedMode: "coder",
   },
   {
-    id: "qwen2.5-coder:7b",
-    label: "Qwen 2.5 Coder 7B (Smart)",
-    description: "Deeper reasoning for complex code & architecture",
+    id: "codegemma:7b",
+    label: "CodeGemma 7B (Code & FIM)",
+    description:
+      "Google's 7B coding model for code generation, completion & debugging",
     recommendedMode: "coder",
   },
   {

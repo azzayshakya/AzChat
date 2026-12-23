@@ -76,6 +76,7 @@ function isVisionModel(modelId = "") {
 async function getInstalledOllamaModels() {
   try {
     const res = await fetch(`${OLLAMA_URL}/api/tags`);
+
     if (!res.ok) return { online: false, installed: [] };
     const data = await res.json();
     const installed = (data.models || []).map((m) => m.name);
